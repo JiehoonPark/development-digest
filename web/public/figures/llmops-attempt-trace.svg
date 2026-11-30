@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="512" viewBox="0 0 900 512" role="img" aria-labelledby="title desc">
+  <title id="title">문의 요약 요청 한 건의 시도 기록</title>
+  <desc id="desc">직접 호출은 첫 일시 오류에서 끝납니다. 운영 경계를 두면 첫 일시 오류 뒤에 주 모델을 재시도하며, 타임아웃 뒤 대체 모델이 응답합니다. 전체 제한이 지나면 다음 호출은 시작하지 않습니다.</desc>
+  <rect width="900" height="512" rx="24" fill="#f4f1ea"/>
+  <g font-family="system-ui, -apple-system, sans-serif" fill="#1d1d1f">
+    <text x="50" y="63" font-size="34" font-weight="750">문의 요약 요청 한 건의 시도 기록</text>
+    <text x="50" y="103" font-size="23" fill="#6b6760">Node.js 모의 실행 한 번 · 실서비스 성능 측정 아님</text>
+    <path d="M50 125H850 M50 253H850" stroke="#d8d3c8" stroke-width="2"/>
+    <text x="50" y="166" font-size="25" font-weight="700">직접 호출</text>
+    <rect x="50" y="185" width="260" height="44" rx="9" fill="#fffdf9" stroke="#d8d3c8"/>
+    <text x="66" y="215" font-size="24">주 모델 · 일시 오류</text>
+    <text x="344" y="215" font-size="23" fill="#a64d31" font-weight="700">→ 실패로 종료</text>
+    <text x="50" y="291" font-size="25" font-weight="700">운영 경계</text>
+    <text x="850" y="291" text-anchor="end" font-size="22" fill="#6b6760">추적 ID demo-01 · 전체 182 ms</text>
+    <g fill="#fffdf9" stroke="#d8d3c8" stroke-width="2">
+      <rect x="50" y="312" width="234" height="104" rx="12"/>
+      <rect x="333" y="312" width="234" height="104" rx="12"/>
+      <rect x="616" y="312" width="234" height="104" rx="12" stroke="#a64d31"/>
+    </g>
+    <path d="M293 367h27m-8-8 8 8-8 8M576 367h27m-8-8 8 8-8 8" fill="none" stroke="#a64d31" stroke-width="2.5"/>
+    <g font-size="19" fill="#6b6760">
+      <text x="67" y="345">01 · 주 모델</text><text x="350" y="345">02 · 같은 모델 재시도</text><text x="633" y="345">03 · 대체 모델</text>
+    </g>
+    <g font-size="24" font-weight="700">
+      <text x="67" y="388">일시 오류 · 22 ms</text><text x="350" y="388">시간 초과 · 111 ms</text><text x="633" y="388" fill="#a64d31">성공 · 21 ms</text>
+    </g>
+    <text x="50" y="473" font-size="22" fill="#6b6760">전체 제한이 먼저 끝나면 다음 모델을 호출하지 않습니다.</text>
+  </g>
+</svg>
