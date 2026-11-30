@@ -1,0 +1,84 @@
+{
+  "slug": "2026-12-01-llmops-request-trace",
+  "date": "2026-12-01",
+  "title": "요약은 성공했는데 왜 느릴까 — 요청 한 건으로 보는 LLMOps",
+  "dek": "상담 문의 요약 버튼을 예로, 화면의 성공 뒤에 숨은 재시도와 대체 모델 호출을 추적합니다. 프롬프트 버전, 토큰, 대기 시간은 남기고 문의 원문은 남기지 않는 운영 경계를 로컬에서 실행해 봅니다.",
+  "tags": [
+    "LLMOps",
+    "관측",
+    "비용"
+  ],
+  "readingMinutes": 25,
+  "cover": {
+    "src": "/covers/2026-12-01-llmops-request-trace.jpg",
+    "alt": "요청 전체와 개별 호출의 시간 제한을 취소 신호로 묶는 자바스크립트 코드",
+    "style": "code"
+  },
+  "tldr": [
+    "프롬프트는 코드로 검토하고 모델 버전을 고정한 뒤, 두 버전의 조합을 요청 기록에 남깁니다.[1][2]",
+    "요청 하나를 트레이스로 묶고 모델을 부를 때마다 별도 구간을 남기면, 화면이 성공한 경우에도 어떤 시도가 느렸는지 찾을 수 있습니다.[3]",
+    "재시도는 한 계층에서 제한하고, 문의 원문은 관측 데이터로 수집하지 않는 것부터 시작합니다.[4][5]"
+  ],
+  "body": "## 성공한 요약 요청이 왜 늦었는지 찾습니다\n\n상담 화면의 ‘문의 요약’ 기능을 맡았다고 가정해 봅시다. 버튼을 누르면 요약이 뜨지만, 어떤 요청은 눈에 띄게 늦고 어떤 요청은 배포를 경계로 답변 형식이 달라집니다. 화면의 성공 여부만으로는 모델이 늦었는지, 한 번 실패한 뒤 다른 모델이 결과를 만들었는지 알기 어렵습니다.\n\n- 요약이 바뀌면 실제 적용된 프롬프트와 모델의 조합을 찾을 수 있어야 합니다.[1][2]\n- 요약 버튼 한 번을 기준으로 호출 시도와 소요 시간, 확인한 토큰을 묶어 볼 수 있어야 합니다.[3][6]\n- 주 모델을 더 기다릴지, 같은 모델에 다시 보낼지, 대체 모델로 갈지 서버가 정합니다. 기다릴 수 있는 총시간은 넘겨 쓰지 않습니다.[4]\n- 문의 원문과 연락처는 기본 로그에 남기지 않습니다.[5]\n\nLLMOps는 LLM 기능의 배포와 관측, 실패 처리를 운영하는 일입니다. 요약 버튼 한 번으로 무슨 일이 일어났는지 원문을 열지 않고도 설명할 수 있다면, 문제가 반복될 때 어디를 고칠지 정하기 쉽습니다.\n\n![첫 일시 오류에서 종료되는 직접 호출과 재시도 뒤 대체 모델이 성공하는 운영 경계의 비교](/figures/llmops-attempt-trace.svg \"그림 1 · 같은 일시 오류에서 출발해도 대체 모델까지 갔는지는 시도 기록으로만 드러납니다\")\n\n### 배포할 때 프롬프트와 모델을 한 쌍으로 기록합니다\n\n프롬프트 버전은 어떤 지시문을 사용했는지 가리키는 이름입니다. 모델 버전은 실제로 어떤 모델을 요청했는지 식별합니다. OpenAI의 공식 문서는 프롬프트를 애플리케이션 코드에서 관리하고 변경 시 평가를 실행하라고 권합니다.[1] 같은 모델 계열 안에서도 버전에 따라 결과가 달라질 수 있어 운영에서는 특정 모델 스냅샷을 고정하고 평가를 돌리라고 권합니다.[2]\n\n실습에서는 아래와 같이 프롬프트와 모델을 한 객체에 둡니다. 대체 모델이 주 모델과 다른 지시문을 써도 기록에 남습니다. 두 모델과 버전 이름은 실습용이며, 모의 모델은 입력이 있는지만 확인하고 정해진 답을 돌려줍니다. 이 실습으로 실제 모델의 요약 품질을 비교할 수는 없습니다.\n\n```js\nconst primary = { model: 'mock-main-r1', promptVersion: 'summary-v3',\n  instruction: '문의 내용만 한 문장으로 요약합니다.' };\nconst backup = { model: 'mock-backup-r1', promptVersion: 'summary-v2',\n  instruction: '문의 내용에서 문제를 한 줄로 요약합니다.' };\n```\n\n프롬프트 파일만 되돌렸는데 답변 형식이 그대로라면 모델 설정이 이전과 같은지 확인합니다. 배포 항목에 프롬프트, 모델, 출력 형식을 묶고 변경 전후에 동일한 문의 예제로 비교합니다. 호출 기록에는 요청한 모델을 남기되, 제공자가 실제 응답 모델을 알려 주면 별도 필드에 둡니다. 별칭만 기록했다면 정확히 어떤 모델이 응답했는지 안다고 가정하지 않습니다.\n\n한 배포 안에서도 매번 주 모델이 답하는 것은 아닙니다. 버튼 한 번과 실제 모델 호출 횟수를 분리합니다.\n\n## 요청 한 건 안에서 실패와 성공을 따로 셉니다\n\n트레이스(trace)는 요청이 시스템을 통과한 경로를 기록합니다. 그 안에서 각 작업의 시작과 끝을 나타내는 구간을 스팬(span)이라고 합니다.[3] 문의 요약 요청 전체를 부모 스팬으로 두고 주 모델 호출, 재시도, 대체 모델 호출을 자식 스팬으로 남기면, 사용자에게 돌아간 결과와 개별 호출의 결과를 구분할 수 있습니다. 실습은 추적 도구를 설치하는 대신 한 요청의 로그에 같은 `traceId`를 붙입니다. 이 JSON 로그를 그 자체로 OpenTelemetry 스팬이라고 부르지는 않습니다.\n\n아래는 같은 모의 오류를 두 방식으로 실행한 결과입니다. 실행과 Node.js 문서의 기준은 v22.20.0입니다.[7][8] 문서는 2026-12-01(KST)에 확인했습니다. 지연은 로컬에서 한 번 잰 값이고, 토큰 수는 모의 함수가 돌려준 고정값입니다.\n\n직접 호출은 문의 내용만 넘기고 모델을 한 번 부릅니다. 호출 실패를 그대로 돌려주므로 코드가 작습니다. 모의 모델의 첫 일시 오류가 이 방식의 요청 전체를 끝냅니다.\n\n```js\nasync function directSummary(ticket) {\n  return mockModel(primary.model, {\n    instruction: primary.instruction, message: ticket.message, attempt: 1,\n  });\n}\n```\n\n```text\n직접 호출: temporary\n```\n\n실패 처리를 서버의 한 함수에 모은 방식에서는, 같은 첫 오류가 난 뒤 주 모델을 한 번 더 부릅니다. 그 시도가 기한을 넘겨 대체 모델로 넘어갔고, 화면에는 요약이 나왔습니다. `usage`가 비어 있는 두 줄은 토큰을 안 썼다는 뜻이 아니라, 이 코드가 사용량을 받지 못했다는 뜻입니다.\n\n```text\n{\"traceId\":\"demo-01\",\"attempt\":1,\"model\":\"mock-main-r1\",\"promptVersion\":\"summary-v3\",\"status\":\"temporary\",\"elapsedMs\":22,\"usage\":null,\"contact\":\"[가림]\"}\n{\"traceId\":\"demo-01\",\"attempt\":2,\"model\":\"mock-main-r1\",\"promptVersion\":\"summary-v3\",\"status\":\"timeout\",\"elapsedMs\":111,\"usage\":null,\"contact\":\"[가림]\"}\n{\"traceId\":\"demo-01\",\"attempt\":3,\"model\":\"mock-backup-r1\",\"promptVersion\":\"summary-v2\",\"status\":\"ok\",\"elapsedMs\":21,\"usage\":{\"input\":40,\"output\":12},\"contact\":\"[가림]\"}\n운영 경계: {\"summary\":\"배송 지연 문의\",\"fallback\":true} 전체 182 ms\n```\n\n### 성공률은 그대로인데 기다리는 시간이 길어진 경우\n\n최종 성공률만 집계하면 대체 모델이 장애를 가립니다. 브라우저에서 누른 시각부터 결과가 보일 때까지, 서버에서 요청을 처리한 시간, 서버에서 모델을 한 번 부른 시간을 다른 지표로 둡니다. 브라우저가 스트리밍으로 그린다면 첫 내용이 보인 시각과 완료 시각도 분리합니다. 네트워크, 프롬프트 처리, 생성은 서로 다른 대기 구간입니다.[9]\n\n서버 대시보드에는 느린 요청을 보기 위한 지연 백분위수(p95)와 첫 시도 성공률, 타임아웃 비율, 대체 응답 비율을 나란히 둡니다. 최종 성공률이 그대로여도 대체 응답 비율과 지연이 함께 오르면 첫 시도부터 확인합니다. 개별 요청은 추적 ID로 찾고, 지표는 기능과 모델처럼 종류가 제한된 값으로 나눠 집계합니다.\n\n### 화면 요청 수는 같은데 비용이 오른 경우\n\n성공 결과의 토큰만 더하면 재시도에 쓰인 사용량을 놓칠 수 있습니다. 비용은 사용량을 받은 **시도별로** 계산한 뒤 요청을 기준으로 합칩니다. 공급자가 입력, 출력, 캐시된 입력의 단가를 구분한다면 각각 맞는 단가를 곱합니다.[6] 입력 합계에 캐시된 입력이 이미 포함된 응답이라면 그 몫을 먼저 떼어 이중 계산을 피합니다. 사용량이 누락된 시도 수를 따로 집계하고, 추정치는 제공자의 사용량 기록과 비교합니다.[9]\n\n시도별 사용량을 확인했다면, 이제 첫 호출이 늦을 때 어디까지 기다릴지 정할 차례입니다.\n\n## 다시 부르기 전에 남은 시간을 확인합니다\n\n타임아웃(timeout)은 기다리기를 중단하는 조건입니다. 아래 예제에는 요청 전체에 쓸 시간과 개별 모델 호출에 쓸 시간이 따로 있습니다. `AbortSignal.timeout`은 지정한 시간이 지나면 취소되는 신호를 만들고, `AbortSignal.any`는 여러 신호 중 하나가 취소되면 취소되는 신호를 만듭니다.[8] 모의 모델은 그 신호를 `node:timers/promises`의 타이머에 넘깁니다. 신호를 받은 타이머는 대기를 취소할 수 있습니다.[7]\n\n```js\nasync function guardedSummary(ticket, traceId, emit, budgetMs = 480) {\n  const deadline = AbortSignal.timeout(budgetMs);\n  const plan = [primary, primary, backup];\n  for (const [index, release] of plan.entries()) {\n    if (deadline.aborted) break;\n    const attempt = index + 1;\n    const callLimit = AbortSignal.timeout(110);\n    const signal = AbortSignal.any([deadline, callLimit]);\n    const started = performance.now();\n    let status, result;\n    try {\n      result = await mockModel(release.model, {\n        signal, attempt, instruction: release.instruction, message: ticket.message,\n      });\n      status = 'ok';\n    } catch (error) {\n      status = deadline.aborted ? 'deadline' : callLimit.aborted ? 'timeout'\n        : error.message === 'temporary' ? 'temporary' : 'error';\n    }\n    emit({ traceId, attempt, model: release.model,\n      promptVersion: release.promptVersion, status,\n      elapsedMs: Math.round(performance.now() - started),\n      usage: result?.usage ?? null,\n      contact: ticket.email ? '[가림]' : null });\n    if (result) return { summary: result.summary, fallback: release === backup };\n    if (index === 0 && status === 'temporary') {\n      try { await wait(25, undefined, { signal: deadline }); }\n      catch (error) { if (deadline.aborted) break; throw error; }\n      continue;\n    }\n    if (index === 1 && ['temporary', 'timeout'].includes(status)) continue;\n    break;\n  }\n  return { summary: null, fallback: false };\n}\n```\n\n위의 자바스크립트 코드와 아래 블록을 한 `.mjs` 파일에 모아 `node`로 실행하면 외부 API 없이 각 경로를 확인할 수 있습니다. 대기 시간과 한도는 실습용입니다. 짧은 전체 한도로 실행했을 때는 첫 호출에서 멈췄습니다.\n\n```js\nimport { setTimeout as wait } from 'node:timers/promises';\n\nasync function mockModel(model, { signal, attempt, instruction, message }) {\n  if (!instruction || !message) throw new Error('invalid_input');\n  const main = model === primary.model;\n  await wait(main && attempt === 2 ? 360 : 20, undefined, { signal });\n  if (main && attempt === 1) throw new Error('temporary');\n  return { summary: '배송 지연 문의', usage: { input: 40, output: 12 } };\n}\n\nconst ticket = { message: '배송이 지연됐어요.', email: 'reader@example.test' };\ntry { await directSummary(ticket); }\ncatch (error) { console.log('직접 호출:', error.message); }\nconst rows = [];\nconst started = performance.now();\nconst response = await guardedSummary(ticket, 'demo-01', row => rows.push(row));\nconst totalMs = Math.round(performance.now() - started);\nfor (const row of rows) console.log(JSON.stringify(row));\nconsole.log('운영 경계:', JSON.stringify(response), '전체', totalMs, 'ms');\nconst shortRows = [];\nconst short = await guardedSummary(ticket, 'demo-02', row => shortRows.push(row), 5);\nconsole.log('짧은 예산:', shortRows.map(row => row.status).join(', '), JSON.stringify(short));\n```\n\n```text\n짧은 예산: deadline {\"summary\":null,\"fallback\":false}\n```\n\n### 타임아웃을 넣었는데 장애 때 호출이 더 몰리는 경우\n\n브라우저, 서버, 공급자 SDK가 모두 재시도하면 각 계층의 시도 횟수가 곱해질 수 있습니다.[4] 재시도를 맡을 곳 하나를 정하고, 이미 SDK가 보내고 있는 추가 요청을 확인합니다. 운영에서는 재시도 간격을 점차 늘리고 무작위 편차(jitter)를 줘 여러 요청이 동시에 몰리는 것을 줄입니다.[4] 인증 실패나 입력이 잘못된 경우는 같은 설정으로 다시 보내지 말고 수정할 오류로 분류합니다.\n\n대체 모델 호출(fallback)은 같은 요청을 다른 모델과 프롬프트 조합에 보내는 선택입니다. 실습은 주 모델에서 일시 오류 뒤 재시도까지 실패한 경우만 전환합니다. 운영에서는 남은 시간 안에 대체 모델을 호출할 여유가 있는지, 출력 형식과 품질 기준이 같은지, 그 공급자에게 원문을 보내도 되는지를 먼저 확인합니다. 대체 모델에서 검증에 실패하면 긴 로딩을 계속 보여 주기보다 원문 보기나 다시 시도 버튼을 남기는 편이 낫습니다.\n\n호출 쪽에서 대기를 중단했다고 원격 작업까지 취소됐거나 청구가 없다고 판단하면 안 됩니다. 타임아웃 뒤에도 이미 실행된 작업이 있을 수 있습니다.[4] 생성 결과로 결제나 티켓 등록까지 이어진다면, 같은 동작이 중복 실행되지 않도록 멱등성 키처럼 중복을 막는 장치를 먼저 둡니다.[4] 이미 일부 문장을 화면에 보여 준 스트리밍 응답에도 다른 모델의 조각을 그 뒤에 임의로 붙이지 않습니다. 이어 쓰기가 아니라 새 시도임을 화면에서 분명히 구분합니다.\n\n## 로그를 보내기 전에 문의 원문을 빼냅니다\n\n마스킹(masking)은 보존할 필드의 원래 값 일부 또는 전부를 가리는 방법입니다. 실습은 기록할 항목만 새 객체에 담으며, 연락처 항목의 값이 있으면 `[가림]`으로 바꿉니다. 연락처 유무를 집계할 이유가 없다면 그 항목도 빼는 게 낫습니다. OpenTelemetry는 민감한 데이터를 처음부터 수집하지 않는 방법을 우선 권하고, 필요한 경우 수집기에서 허용한 속성만 남기는 방법을 설명합니다.[5]\n\n### 연락처를 가렸는데 검색하면 원문이 나오는 경우\n\n연락처 열만 가려도 문의 문장에 이메일이나 이름이 들어갈 수 있습니다. 또 자동 계측이 HTTP 본문을 수집하거나, 오류 객체를 통째로 붙인 로그에 요청 본문이 딸려 올 수 있습니다. 위 코드는 오류 원문 대신 정해진 분류를 남기고 입력 문장과 생성 응답을 로그에 넣지 않습니다. 로그 검색으로만 끝내지 말고 가짜 개인정보가 든 오류 요청을 보내, 애플리케이션 로그와 전송된 스팬 속성 양쪽에 없는지 확인합니다.[5]\n\n관측으로 보내는 데이터와 모델 공급자로 보내는 데이터는 따로 검토합니다. 이 예제에서 모델 쪽에는 문의 문장을 넘기지만 별도 연락처 필드는 넘기지 않습니다. 문의 문장 자체에 민감한 내용이 있으면 이 예제만으로 제거되지 않습니다. 공급자에게 필요한 정보만 발췌하는 단계와, 원문 기록을 꼭 열어야 할 때의 접근 권한·보존 기간은 별도로 정합니다.\n\n## 정리\n\n이 예제에서 상담원이 본 것은 성공한 요약 한 건입니다. 운영자가 봐야 할 것은 일시 오류, 기한을 넘긴 재시도, 대체 모델의 성공입니다. 그 차이를 기록하면 느린 요청을 조사할 때 먼저 롤백할지, 모델 장애를 확인할지, 재시도 정책을 줄일지 구별할 수 있습니다.\n\n| 기준 | 직접 호출 | 서버의 운영 경계 |\n| --- | --- | --- |\n| 실패 시 화면 | 첫 호출이 실패하면 요약 없음 | 정해 둔 조건에서만 다시 부르거나 대체 응답 |\n| 대기 시간 | 추가 시도로 기다리는 일은 없음 | 대기와 호출이 더해져 전체 한도가 필요 |\n| 모델 비용 | 호출 한 번의 사용량 확인 | 시도마다 집계하고 사용량 미확인 건을 표시 |\n| 품질과 운영 부담 | 검증할 조합이 적음 | 대체 조합도 평가하고 나눠서 관측해야 함 |\n\n- 요약이 없어도 원문으로 업무를 계속할 수 있고 쓸 수 있는 대기 시간이 짧다면, 타임아웃과 최소 로그를 붙인 단일 호출부터 고릅니다.\n- 일시 오류가 반복되며 아직 시간 여유가 있다면, 대체 모델부터 추가하기보다 서버 한 곳의 제한된 재시도를 고릅니다.\n- 주 모델 장애 중에도 요약이 필요하고 대체 모델이 품질·개인정보 기준을 만족한다면, 별도 평가를 거친 대체 경로를 고릅니다.",
+  "actions": [
+    "요약 함수 하나를 골라, 배포 로그에 남는 프롬프트와 모델 버전이 각 호출에서도 확인되는지 점검합니다.",
+    "일시 실패와 느린 응답을 모의로 만들어 추적 ID 하나에 모든 시도가 모이고 시간 한도를 넘으면 후속 호출이 없는지 확인합니다.",
+    "테스트 문의에 가짜 이메일을 넣고, 일반 성공과 오류의 로그·스팬에 원문이 남는지 검색합니다."
+  ],
+  "sources": [
+    {
+      "id": 1,
+      "title": "Prompting | OpenAI API",
+      "publisher": "developers.openai.com",
+      "url": "https://developers.openai.com/api/docs/guides/prompting"
+    },
+    {
+      "id": 2,
+      "title": "Text generation | OpenAI API",
+      "publisher": "developers.openai.com",
+      "url": "https://developers.openai.com/api/docs/guides/text"
+    },
+    {
+      "id": 3,
+      "title": "Traces",
+      "publisher": "OpenTelemetry",
+      "url": "https://opentelemetry.io/docs/concepts/signals/traces/"
+    },
+    {
+      "id": 4,
+      "title": "Timeouts, retries, and backoff with jitter | AWS Builder Center",
+      "publisher": "aws.amazon.com",
+      "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+    },
+    {
+      "id": 5,
+      "title": "Handling sensitive data",
+      "publisher": "opentelemetry.io",
+      "url": "https://opentelemetry.io/docs/security/handling-sensitive-data/"
+    },
+    {
+      "id": 6,
+      "title": "Pricing | OpenAI API",
+      "publisher": "developers.openai.com",
+      "url": "https://developers.openai.com/api/docs/pricing"
+    },
+    {
+      "id": 7,
+      "title": "Timers | Node.js v22.20.0 Documentation",
+      "publisher": "nodejs.org",
+      "url": "https://nodejs.org/download/release/v22.20.0/docs/api/timers.html"
+    },
+    {
+      "id": 8,
+      "title": "Global objects | Node.js v22.20.0 Documentation",
+      "publisher": "nodejs.org",
+      "url": "https://nodejs.org/download/release/v22.20.0/docs/api/globals.html"
+    },
+    {
+      "id": 9,
+      "title": "Production best practices | OpenAI API",
+      "publisher": "developers.openai.com",
+      "url": "https://developers.openai.com/api/docs/guides/production-best-practices"
+    }
+  ]
+}
