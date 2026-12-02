@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="514" viewBox="0 0 900 514" role="img" aria-labelledby="title desc">
+  <title id="title">같은 탭의 여러 조회가 갱신 하나를 기다리는 흐름</title>
+  <desc id="desc">프로필, 알림, 설정 조회가 모두 만료 응답을 받습니다. 가장 먼저 온 응답만 갱신을 시작하고 나머지는 결과를 기다립니다. 갱신에 성공하면 각 조회를 한 번 더 보냅니다.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#a64d31"/></marker></defs>
+  <rect width="900" height="514" rx="18" fill="#f4f1ea"/>
+  <g font-family="system-ui, sans-serif" fill="#1d1d1f">
+    <text x="48" y="58" font-size="31" font-weight="750">여러 조회가 같은 갱신을 기다립니다</text>
+    <text x="48" y="92" font-size="20" fill="#6b6760">같은 탭 · 같은 세션 · 만료로 판정한 읽기 요청</text>
+    <g fill="#fbfaf7" stroke="#d8d3c8" stroke-width="2">
+      <rect x="48" y="125" width="248" height="70" rx="9"/><rect x="326" y="125" width="248" height="70" rx="9"/><rect x="604" y="125" width="248" height="70" rx="9"/>
+      <rect x="48" y="363" width="248" height="65" rx="9"/><rect x="326" y="363" width="248" height="65" rx="9"/><rect x="604" y="363" width="248" height="65" rx="9"/>
+    </g>
+    <rect x="266" y="239" width="368" height="80" rx="10" fill="#f0e0d7" stroke="#a64d31" stroke-width="2"/>
+    <g fill="none" stroke="#a64d31" stroke-width="2.5">
+      <path d="M172 195 V216 H450 M728 195 V216 H450 M450 195 V236" marker-end="url(#arrow)"/>
+      <path d="M450 319 V340 H172 V359" marker-end="url(#arrow)"/>
+      <path d="M450 340 V359" marker-end="url(#arrow)"/>
+      <path d="M450 340 H728 V359" marker-end="url(#arrow)"/>
+    </g>
+    <g font-size="23" font-weight="650" text-anchor="middle">
+      <text x="172" y="169">프로필 · 401</text><text x="450" y="169">알림 · 401</text><text x="728" y="169">설정 · 401</text>
+      <text x="450" y="273" fill="#a64d31">갱신 요청 한 번</text><text x="450" y="301" font-size="18" font-weight="500">먼저 받은 쪽이 시작, 나머지는 대기</text>
+      <text x="172" y="404">프로필 재요청</text><text x="450" y="404">알림 재요청</text><text x="728" y="404">설정 재요청</text>
+    </g>
+    <text x="48" y="474" font-size="20" fill="#6b6760">갱신 실패 또는 세션 종료 시에는 원래 조회를 다시 보내지 않습니다.</text>
+  </g>
+</svg>
