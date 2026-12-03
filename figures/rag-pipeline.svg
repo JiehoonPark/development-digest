@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="450" viewBox="0 0 900 450" role="img" aria-labelledby="title desc">
+  <title id="title">질문 전에는 문서를 준비하고, 질문 뒤에는 근거를 고릅니다</title>
+  <desc id="desc">문서를 청크로 나누고 임베딩과 출처를 인덱스에 저장합니다. 질문이 오면 같은 방식으로 임베딩해 검색하고, 맞는 청크 원문과 출처를 프롬프트에 넣습니다.</desc>
+  <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#a64d31"/></marker></defs>
+  <rect width="900" height="450" rx="20" fill="#f4f1ea"/>
+  <g font-family="Apple SD Gothic Neo, Malgun Gothic, sans-serif" fill="#1d1d1f">
+    <text x="44" y="62" font-size="34" font-weight="700">문서는 미리, 근거는 질문마다</text>
+    <path d="M44 84h812M44 242h812" stroke="#d8d3c8" stroke-width="2"/>
+    <g fill="#a64d31" font-size="22" font-weight="700"><text x="44" y="117">문서를 등록할 때</text><text x="44" y="277">질문이 들어올 때</text></g>
+    <g fill="#fffdf8" stroke="#d8d3c8" stroke-width="2">
+      <rect x="44" y="136" width="236" height="82" rx="10"/><rect x="332" y="136" width="236" height="82" rx="10"/><rect x="620" y="136" width="236" height="82" rx="10"/>
+      <rect x="44" y="296" width="236" height="82" rx="10"/><rect x="332" y="296" width="236" height="82" rx="10"/><rect x="620" y="296" width="236" height="82" rx="10" fill="#f7e6dc" stroke="#a64d31"/>
+    </g>
+    <g fill="none" stroke="#a64d31" stroke-width="2" marker-end="url(#arrow)"><path d="M290 177h30"/><path d="M578 177h30"/><path d="M290 337h30"/><path d="M578 337h30"/></g>
+    <g font-size="24" font-weight="700"><text x="63" y="168">문서를 청크로</text><text x="351" y="168">청크를 임베딩</text><text x="639" y="168">인덱스에 보관</text><text x="63" y="328">질문을 임베딩</text><text x="351" y="328">인덱스에서 검색</text><text x="639" y="328">프롬프트 조립</text></g>
+    <g font-size="20" fill="#6b6760"><text x="63" y="198">원문 + 위치 + 주소</text><text x="351" y="198">검색용 숫자 배열</text><text x="639" y="198">청크와 벡터 연결</text><text x="63" y="358">문서와 같은 좌표계</text><text x="351" y="358">가까운 청크 선택</text><text x="639" y="358">질문 + 원문 + 출처</text><text x="44" y="420">키워드 검색을 쓸 때는 숫자 배열 대신 검색어와 청크의 단어를 비교합니다.</text></g>
+  </g>
+</svg>
