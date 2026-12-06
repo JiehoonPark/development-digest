@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="408" viewBox="0 0 900 408" role="img" aria-labelledby="title desc">
+<title id="title">앞쪽 데이터가 바뀔 때 오프셋과 커서가 반환한 글</title>
+<desc id="desc">첫 응답은 106과 105. 앞쪽에 107을 삽입하면 오프셋은 105를 다시 받고, 앞쪽의 106을 삭제하면 104를 건너뛴다. 커서는 양쪽에서 104와 103을 돌려준다.</desc>
+<rect width="900" height="408" rx="16" fill="#f4f1ea"/>
+<g font-family="system-ui, sans-serif" fill="#1d1d1f">
+  <text x="34" y="55" font-size="32" font-weight="750">첫 응답은 106 → 105</text>
+  <text x="34" y="90" font-size="22" fill="#6b6760">같은 첫 응답을 받은 뒤, 맨 위 글만 바꾸고 다음 페이지를 요청했습니다.</text>
+  <rect x="30" y="116" width="412" height="258" rx="14" fill="#faf8f2" stroke="#d8d3c8"/>
+  <rect x="458" y="116" width="412" height="258" rx="14" fill="#faf8f2" stroke="#d8d3c8"/>
+  <g font-size="27" font-weight="700">
+    <text x="54" y="161">107을 맨 위에 추가</text>
+    <text x="482" y="161">106을 맨 위에서 삭제</text>
+  </g>
+  <g font-family="ui-monospace, monospace" font-size="22" fill="#6b6760">
+    <text x="54" y="198">107 · 106 · 105 · 104 · 103</text>
+    <text x="482" y="198">105 · 104 · 103 · 102 · 101</text>
+  </g>
+  <path d="M54 219h364 M482 219h364" stroke="#d8d3c8"/>
+  <g font-size="23">
+    <text x="54" y="258">오프셋</text><text x="482" y="258">오프셋</text>
+    <text x="54" y="338">커서</text><text x="482" y="338">커서</text>
+  </g>
+  <g font-family="ui-monospace, monospace" font-size="28" font-weight="700">
+    <text x="169" y="258">105 → 104</text><text x="597" y="258">103 → 102</text>
+    <text x="169" y="338">104 → 103</text><text x="597" y="338">104 → 103</text>
+  </g>
+  <g font-size="21" fill="#a64d31" font-weight="700">
+    <text x="169" y="287">105 중복</text><text x="597" y="287">104 누락</text>
+  </g>
+</g>
+</svg>
