@@ -1,0 +1,78 @@
+{
+  "slug": "2026-12-05-rag-retrieval-answer-evaluation",
+  "date": "2026-12-05",
+  "title": "RAG 답이 틀렸을 때, 검색과 답변을 따로 채점하기",
+  "dek": "정답 문서를 못 찾은 것과 찾고도 잘못 답한 것은 다른 문제입니다. 제품 설명서 검색을 예로, 후보를 합치고 순서를 바꾼 뒤 어디서 틀렸는지 확인합니다.",
+  "tags": [
+    "RAG",
+    "rerank",
+    "평가"
+  ],
+  "readingMinutes": 20,
+  "cover": {
+    "src": "/covers/2026-12-05-rag-retrieval-answer-evaluation.jpg",
+    "alt": "코드 창에 키워드·벡터 후보를 합치고 재정렬하는 두 줄이 보입니다.",
+    "style": "code"
+  },
+  "tldr": [
+    "키워드와 벡터 검색 결과는 원점수를 더하지 않고 순위로 합칠 수 있습니다.[1][2]",
+    "재정렬은 가져온 후보의 순서를 바꿉니다. 후보가 부족하면 먼저 필터와 검색 방식을 점검합니다.[3][4]",
+    "질문별 정답 문서와 정답 문장을 따로 정해 두면 검색과 답변을 독립적으로 채점할 수 있습니다.[5][6]"
+  ],
+  "body": "## 같은 주황 불, 다른 답변\n\n로봇청소기 설명서를 찾아 답하는 도움말 화면을 맡았다고 가정해 봅시다. 사용자가 “도크 주황 불이 깜빡여요”라고 묻자 화면은 표시등 색상표를 인용했습니다. 색은 맞았지만 사용자가 지금 무엇을 확인해야 하는지는 알려 주지 못했습니다.\n\n- 오류 코드처럼 정확한 문자열과, 설명서와 표현이 다른 생활 문장을 모두 검색합니다.\n- 화면에서 선택한 모델과 언어의 문서만 사용합니다.\n- 설명서가 교체되거나 삭제되면 이전 조각이 답변 근거로 나오지 않아야 합니다.\n- 질문에 답할 근거가 없으면 보류하고, 틀렸을 때는 검색과 답변 중 어디부터 고칠지 알아야 합니다.\n\n검색 증강 생성(RAG)은 질문을 받았을 때 관련 문서를 가져와 그 내용을 바탕으로 답을 만듭니다.[7] 여기서는 문서를 어떻게 자르는지보다, 이미 잘라 둔 조각이 **후보에 들어왔는지, 답변에 전달됐는지, 답변을 실제로 뒷받침하는지**를 차례로 확인합니다. 화면에서 보이는 오답 하나를 이 셋으로 쪼개는 게 출발점입니다.\n\n![모델과 언어를 제한한 뒤 키워드와 벡터 후보를 합치고 근거에 따라 답변하거나 보류하는 흐름](/figures/rag-retrieval-evaluation-flow.svg \"그림 1 · 검색은 모델에 무엇을 건넸는지, 답변은 그 근거로 무엇을 말했는지 채점합니다\")\n\n## 후보를 합친 다음, 읽힐 순서를 바꿉니다\n\n키워드 검색은 코드처럼 철자가 중요한 질문에, 벡터 검색은 표현이 달라도 내용이 가까운 질문에 각각 쓸 수 있습니다. 하이브리드 검색은 이 두 목록을 한 목록으로 만드는 방식입니다. OpenSearch는 점수 척도를 맞춰 합치는 방법과 점수 대신 순위를 사용하는 방법을 설명합니다.[1]\n\n### 같은 숫자라고 같은 점수는 아닙니다\n\n키워드에서 단어가 겹친 횟수와 벡터 유사도를 그대로 더하면, 숫자 범위가 큰 쪽이 정렬을 좌우할 수 있습니다. 역순위 결합(RRF)은 원점수를 버리고 목록마다 순위에 상수를 더한 값의 역수를 계산합니다. 같은 문서 조각이 여러 목록에 나오면 그 값을 더합니다.[2]\n\n아래는 Node.js 22.20.0에서 `node rag-quality.mjs`로 실행한 예제의 일부입니다. 외부 라이브러리나 모델 호출 없이, 겹친 단어 수와 미리 정한 단위 벡터의 내적으로 각각 정렬했습니다. 미리 정한 벡터와 제목 단서를 쓰므로, 이 예제는 의미를 알아맞히는 모델이 아니라 **같은 후보가 다음 단계에서 어떻게 바뀌는지** 보여 줍니다.\n\n```js\nfunction retrieve(rows, query, scope) {\n  const scoped = rows.filter(row =>\n    row.model === scope.model && row.locale === scope.locale);\n  const keyword = rank(scoped, row => keywordScore(query, row));\n  const vector = rank(scoped, row => vectorScore(query, row));\n  const hybrid = fuse([keyword, vector]);\n  const reordered = rerank(query, hybrid);\n  return { keyword, vector, hybrid, reordered };\n}\n```\n\n```js\nfunction fuse(lists) {\n  const merged = new Map();\n  for (const list of lists) {\n    for (const [i, row] of list.entries()) {\n      const previous = merged.get(row.chunkId)?.score ?? 0;\n      const score = previous + 1 / (RRF_OFFSET + i + 1);\n      merged.set(row.chunkId, { row, score });\n    }\n  }\n  return [...merged.values()]\n    .sort((a, b) => b.score - a.score || a.row.chunkId.localeCompare(b.row.chunkId))\n    .map(item => item.row);\n}\n```\n\n두 검색은 점수가 양수인 후보만 최대 세 개씩 반환합니다. 결합할 때 위치는 첫 항목부터 세므로 `i + 1`을 씁니다. OpenSearch 문서의 순위 상수 기본값은 60입니다.[2] 실습에서도 이 값을 썼지만, 가져올 후보 수나 답변 허용 기준은 아닙니다.\n\n### 후보 안에 정답은 있는데 맨 위에 없습니다\n\n재정렬(rerank)은 이미 고른 후보를 질문과 다시 비교해 순서를 바꾸는 단계입니다. OpenSearch 문서에는 문서의 필드를 기준으로 바꾸거나, 질문과 문서를 함께 비교하는 교차 인코더(cross-encoder)를 쓰는 방식이 나옵니다.[3] 여기서는 질문에 미리 붙인 제목 단서와 후보의 제목만 비교하고, 동점이면 결합 순서를 유지합니다.\n\n```js\nfunction rerank(query, candidates) {\n  const headingMatch = row => Number(row.heading.includes(query.heading));\n  return [...candidates].sort((a, b) => headingMatch(b) - headingMatch(a));\n}\n```\n\n아래는 같은 질문을 실행한 출력입니다. `lamp:main`은 표시등 색상표, `power:main`은 충전 중 점멸에 대한 조치입니다.\n\n```text\nkeyword: lamp:main → power:main\nvector: power:main → lamp:main\nhybrid: lamp:main → power:main\nreordered: power:main → lamp:main\n```\n\n두 목록의 순서가 서로 반대라 결합 점수도 같습니다. 실습에서는 동점일 때 조각 ID로 정렬해 색상표가 먼저 왔고, 재정렬은 제목에 ‘충전’이 있는 조치를 위로 올렸습니다. 하이브리드로 바꾼다고 매번 맨 위가 좋아지지는 않습니다. 반대로 두 검색 모두에서 충전 조치가 빠졌다면, 재정렬만 붙여서는 답이 생기지 않습니다.\n\n## 최신 문서만 남기고, 근거가 없으면 멈춥니다\n\n### 다른 언어의 설명서가 후보 자리를 차지합니다\n\n메타데이터 필터는 문장이 얼마나 비슷한지와 별개로, 어떤 문서를 검색 대상으로 볼지 정합니다. `retrieve`는 키워드와 벡터 양쪽에 같은 모델·언어 조건을 먼저 적용합니다. 벡터에서 후보를 다 뽑고 나서 조건을 적용하면, 필터가 좁을 때 상위 후보를 걷어 낸 뒤 필요한 개수만큼 남지 않을 수 있습니다.[4]\n\n화면의 제품 선택은 질문 문자열에 덧붙일 힌트가 아니라 고정 검색 범위로 받는 편이 낫습니다. 예제는 제외된 언어의 조각이 실제로 두 검색 목록 어디에도 들어가지 않는지 검사합니다. 운영에서도 필터 뒤에 후보가 빈 질문을 따로 모아 보세요. 분류 정보가 잘못 채워진 경우엔 검색 점수를 조절하기보다 문서의 모델·언어 표기부터 고쳐야 합니다.\n\n### 새 설명서를 올렸는데 이전 조치가 답에 나옵니다\n\n같은 문서를 다시 자르면 조각 수가 바뀝니다. 기존 조각과 이름이 겹치는 것만 덮어쓰면, 새 판에 없는 조각은 색인에 남습니다. 실습은 문서 ID마다 판 번호와 조각 묶음을 저장하고, 새 판을 받으면 그 묶음 전체를 교체합니다.\n\n```js\nfunction applyRevision(index, event) {\n  const previous = index.get(event.id);\n  if (previous && event.version <= previous.version) return;\n  const chunks = event.deleted ? [] : event.chunks;\n  index.set(event.id, { version: event.version, chunks });\n}\n```\n\n삭제는 판 번호를 버리지 않고 조각만 비웁니다. 늦게 도착한 갱신을 적용해 없어진 문서를 되살리지 않기 위해서입니다. 실습에서 이전 판 이벤트를 다시 넣고, 삭제 뒤에도 직전 판을 다시 넣어 확인했습니다.\n\n```text\n갱신 전: 도크를 다시 연결하세요.\n갱신 후: 도크 전원선을 확인하세요. | 이전 조각 없음\n삭제 후: 선택한 제품 문서에서 근거를 찾지 못했습니다.\n```\n\n운영에서는 새 본문과 벡터를 모두 준비한 후 그 판을 검색에 노출하고, 이전 판의 검색 및 캐시 결과도 함께 만료시키는 순서를 권합니다. 예제의 `Map` 교체를 여러 저장소에 대한 동시 갱신과 같다고 보면 안 됩니다. OpenSearch의 일괄 쓰기는 각 작업이 독립적으로 성공하거나 실패하므로 항목별 결과를 확인해야 합니다.[8] 쓰기 성공뿐 아니라 실제 검색에서 새 판이 나오고 삭제된 조각은 나오지 않는지도 확인합니다.\n\n### 검색 결과는 있지만 필요한 문장이 없습니다\n\n‘야간 무음 예약’으로 찾으면 ‘청소 예약’ 조각은 나옵니다. 하지만 그 문서에는 요일을 고르는 법만 있습니다. 검색 점수가 높다는 것은 잘 맞는 후보라는 뜻이지, 그 질문에 답할 수 있다는 뜻은 아닙니다. 근거에 맞는지 다시 평가하는 방식도 별도로 설계할 수 있습니다.[7]\n\n```js\nfunction answer(query, context, generate) {\n  const source = context.find(row => Object.hasOwn(row.evidence, query.need));\n  if (!source) return { status: 'insufficient_evidence', text: FALLBACK };\n  const quote = source.evidence[query.need];\n  return { status: 'answered', text: generate(quote), citation: source.chunkId };\n}\n```\n\n```text\n무음 후보: schedule:main\n무음 답변: 선택한 제품 문서에서 근거를 찾지 못했습니다.\n```\n\n실습에서는 문서에 미리 표시한 근거 항목을 확인하며, 없으면 생성 함수를 호출하지 않습니다. 실제 서비스에선 답변의 주요 주장마다 현재 문서에 이를 뒷받침하는 구절이 있는지 점검하고, 대응하지 않는 주장은 빼거나 답변을 보류합니다. 출처 ID가 있는지만 검사하면 그 문서가 말하지 않은 내용도 통과합니다. 화면에서는 일시적인 검색 실패와 ‘검색했지만 근거 없음’을 나눠, 후자일 때만 범위를 보여 주고 질문을 바꿔 보도록 안내합니다.\n\n## 검색 성적과 답변 성적을 나란히 봅니다\n\n검색에는 질문별로 관련 조각의 ID를 붙입니다. 순위 평가 도구도 그 질문과 문서의 관련성 판정을 입력으로 받습니다.[5] 답변에는 기대하는 조치와 인용 근거, 또는 보류해야 한다는 판정을 별도로 붙입니다. 단계별 평가를 만들고 사람의 판단으로 자동 채점을 보정하는 방법은 OpenAI의 평가 지침에도 나옵니다.[6]\n\n실습에서 **Hit@1**은 답할 수 있는 질문 중 첫 결과가 정답 조각인 비율입니다. **Recall@k**는 질문마다 채점표에 적힌 관련 조각 중 상위 `k`개가 담은 비율을 구해 평균낸 값입니다. 정답 조각이 없는 질문을 여기에 억지로 넣지 않고 별도 보류 시험으로 빼 두었습니다.\n\n```js\nfunction recallAt(context, relevant, k) {\n  const hits = new Set(context.slice(0, k).map(row => row.chunkId));\n  return relevant.filter(id => hits.has(id)).length / relevant.length;\n}\n```\n\n가상 설명서에서 답할 수 있는 질문은 충전과 오류 코드, 답할 수 없는 질문은 무음 예약입니다. 답변에 전달하는 조각은 최대 두 개로 고정했습니다. 아래 ‘정답’은 출력 문장이 기대값과 같고 인용한 조각 ID도 맞은 횟수입니다. ‘보류’는 답할 근거가 없는 질문을 실제로 보류한 횟수입니다.\n\n```text\nkeyword: Hit@1 1/2 | Recall@2 1.00 | 정답 2/2 | 보류 1/1\nvector: Hit@1 1/2 | Recall@2 0.50 | 정답 1/2 | 보류 1/1\nhybrid: Hit@1 1/2 | Recall@2 1.00 | 정답 2/2 | 보류 1/1\nreordered: Hit@1 2/2 | Recall@2 1.00 | 정답 2/2 | 보류 1/1\n생성기 교체 → reordered: Hit@1 2/2 | Recall@2 1.00 | 정답 1/2 | 보류 1/1\n```\n\n재정렬은 첫 결과를 개선했지만, 답변에 들어가는 두 조각 안에는 전부터 근거가 있었습니다. 그래서 답변 정답 수는 그대로입니다. 마지막 줄에선 검색 결과를 그대로 두고, 가짜 생성기가 오류 코드 조치만 엉뚱한 문장으로 바꾸게 했습니다. 순위와 인용 ID가 맞아도 답변이 틀릴 수 있다는 것을 보여 주는 대조군입니다. 이 숫자는 작은 고정 입력의 실행 결과이며 제품에서 기대할 개선 폭이 아닙니다.\n\n실무에서는 같은 질문 세트와 문서 판을 고정하고 한 번에 검색이나 생성 중 하나만 바꿉니다. 요약이나 바꿔 쓴 문장은 문자열 일치 대신 조치가 맞는지, 예외가 빠지지 않았는지, 인용 문장이 주장을 뒷받침하는지 나눠 채점합니다.[6] 답할 수 있는 질문을 과하게 보류하는지도 따로 셉니다. 평균이 좋아 보여도 코드 질문·자연어 질문·최신 판이 필요한 질문을 나눠 보면 어느 쪽에서 실제로 나아졌는지 판단할 수 있습니다.\n\n## 정리\n\n| 기준 | 키워드만 | 하이브리드 | 하이브리드 + 재정렬 |\n| --- | --- | --- | --- |\n| 코드·정확한 명칭 | 기준선으로 쓰기 좋음 | 키워드 후보도 결합 | 제목이나 조치까지 비교 |\n| 표현이 다른 질문 | 관련 조각을 놓칠 수 있음 | 의미가 가까운 후보도 추가 | 새 후보는 추가하지 않음 |\n| 추가 작업 | 용어와 문서 분류 관리 | 벡터 갱신과 결합 관리 | 재점수 계산과 지연 확인 |\n| 먼저 볼 값 | 코드 질문의 관련 조각 포함률 | 결합 후보의 Recall@k | 전달 순위와 실제 답변 정답률 |\n\n1. **코드와 문서명이 대부분이라면** 키워드부터 시작합니다. 자연어 표현에서 놓친 조각이 있는지 기준선을 남깁니다.\n2. **표현만 달라져 정답 조각을 놓친다면** 하이브리드를 고릅니다. 정답 조각은 들어오는데 전달할 범위 밖이라면 재정렬을 따로 비교합니다.\n3. **충분한 근거를 받았는데도 틀렸다면** 검색 단계를 늘리지 말고 답변의 주장과 인용을 먼저 확인합니다. 근거가 없다면 더 그럴듯한 문장 대신 보류를 고릅니다.\n\n공식 문서 확인일: 2026-12-06(한국 표준시). OpenSearch와 Elasticsearch는 연결된 공식 문서의 개념을 참고했으며, 제품 설정이나 설치 버전을 전제로 실행하지 않았습니다.",
+  "actions": [
+    "같은 질문에 키워드·벡터·결합 결과를 나란히 놓고 정답 조각이 처음 빠지는 단계를 표시합니다.",
+    "문서 개정과 삭제 뒤에 이전 판을 다시 전달해, 검색에서 조각이 되살아나지 않는지 확인합니다.",
+    "같은 문서 조각을 넣고 답변 생성만 바꿔, 순위 점수와 별개로 정답·근거·보류를 채점합니다."
+  ],
+  "sources": [
+    {
+      "id": 1,
+      "title": "Hybrid search",
+      "publisher": "OpenSearch",
+      "url": "https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/index/"
+    },
+    {
+      "id": 2,
+      "title": "Score ranker processor",
+      "publisher": "docs.opensearch.org",
+      "url": "https://docs.opensearch.org/latest/search-plugins/search-pipelines/score-ranker-processor/"
+    },
+    {
+      "id": 3,
+      "title": "Reranking search results",
+      "publisher": "docs.opensearch.org",
+      "url": "https://docs.opensearch.org/latest/search-plugins/search-relevance/reranking-search-results/"
+    },
+    {
+      "id": 4,
+      "title": "Filtering vector search results",
+      "publisher": "docs.opensearch.org",
+      "url": "https://docs.opensearch.org/latest/vector-search/filter-search-knn/index/"
+    },
+    {
+      "id": 5,
+      "title": "Evaluate ranked search results | Elasticsearch API docs (v9)",
+      "publisher": "elastic.co",
+      "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/search-rank-eval.html"
+    },
+    {
+      "id": 6,
+      "title": "Evaluation best practices | OpenAI API",
+      "publisher": "platform.openai.com",
+      "url": "https://platform.openai.com/docs/guides/evaluation-best-practices"
+    },
+    {
+      "id": 7,
+      "title": "Retrieval Augmented Generation (RAG) with Deep Agents - Docs by LangChain",
+      "publisher": "docs.langchain.com",
+      "url": "https://docs.langchain.com/oss/python/langchain/rag"
+    },
+    {
+      "id": 8,
+      "title": "Bulk API",
+      "publisher": "docs.opensearch.org",
+      "url": "https://docs.opensearch.org/latest/api-reference/document-apis/bulk/"
+    }
+  ]
+}
