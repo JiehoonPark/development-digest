@@ -1,0 +1,154 @@
+{
+  "date": "2026-12-07",
+  "sections": [
+    {
+      "category": "tech",
+      "items": [
+        {
+          "title": "LLM UI smells and how to avoid them",
+          "titleKo": "LLM이 만드는 UI는 왜 다 비슷하게 '그럴싸'해 보일까: AI UI 슬롭의 정체와 해결법",
+          "summary": "이 글은 GPT, Claude 같은 LLM이 생성하는 UI에서 반복적으로 나타나는 보라색 그라데이션, 깜빡이는 배지, 이모지 남발, 과시적 마케팅 카피 같은 '슬롭(slop)' 패턴의 원인을 분석합니다. 원인은 학습 데이터의 통계적 평균 수렴, RLHF 평가에서의 화려함 보상, 내부 지시사항이 사용자 화면에 누출되는 컨텍스트 리키지 세 가지로 요약됩니다. 글은 8가지 대표적인 UI 냄새를 사례와 함께 분류하고, 출시 전 점검할 수 있는 체크리스트를 제시합니다.",
+          "keyPoints": [
+            "LLM UI 슬롭의 원인은 분포적 수렴(통계적 평균), RLHF의 '화려함' 보상 편향, 프롬프트 컨텍스트가 사용자 화면에 누출되는 현상 세 가지다",
+            "대표적인 냄새로는 모노스페이스 '눈썹' 라벨, 백엔드/아키텍처가 그대로 드러나는 카피, 정적인 상태에 붙는 깜빡이는 배지, 범용 보라색 그라데이션, 중첩된 카드 구조, 이모지 과잉, 'Supercharge' 식 마케팅 문구, 오트밀색+세리프체의 '세련된 AI' 과잉보정이 있다",
+            "핵심 판별 기준은 '이 장식이 상태 변화를 전달하거나 주의를 유도하는가'이며, 아니라면 동기 없는 연출이므로 제거해야 한다",
+            "실무에서는 출시 전 동기, 눈썹, 텔레메트리, 누출, 카피 톤, 컨테이너, 아이콘 7개 항목으로 구성된 체크리스트로 UI를 감사할 것을 제안한다"
+          ],
+          "whyItMatters": "AI 코딩 도구로 UI를 빠르게 생성하는 일이 늘어난 만큼, 결과물을 무비판적으로 머지하면 보라색 그라데이션과 과시적 카피로 뒤덮인 '슬롭' UI가 제품 전반에 퍼지기 쉽기 때문에, 프론트엔드 개발자가 이를 식별하고 걸러내는 기준을 갖추는 것이 중요합니다.",
+          "article": "# LLM이 만드는 UI는 왜 다 비슷하게 '그럴싸'해 보일까\n\nGPT나 Claude 같은 LLM에게 \"대시보드 하나 만들어줘\"라고 하면 묘하게 익숙한 결과물이 나옵니다. 보라색 그라데이션 버튼, 반짝이는 배지, 이모지로 도배된 헤더, \"Supercharge your workflow\" 같은 카피까지—마치 2023년 즈음 Dribbble을 스크랩해서 평균을 낸 듯한 화면이죠. 이 글은 이런 'AI UI 슬롭(slop)'이 왜 생기는지 그 원인을 분석하고, 실제로 반복되는 패턴들을 유형별로 정리한 뒤, 이를 걸러낼 수 있는 실무 체크리스트를 제시합니다.\n\n## 핵심 철학: 동기 없는 연출은 전부 잘라내라\n\n영화 촬영에서 카메라 움직임에는 반드시 이유가 있어야 합니다. 패닝을 한다면 화면 안에서 움직이는 무언가를 따라가야 하고, 그 대상은 스토리상 중요해야 합니다. 그렇지 않으면 그냥 \"나 좀 봐, 나 감독이야\" 하는 과시에 불과하죠.\n\nUI/UX에서도 똑같습니다. 시각적 장식과 레이아웃은 오직 사용자를 안내하고, 상태를 전달하고, 인지 부하를 줄이기 위해 존재해야 합니다.\n\n- **슬롭**: \"요즘 소프트웨어처럼 보이니까\"라는 이유로 애니메이션 그라데이션 테두리, 은은하게 빛나는 백드롭 블러, 깜빡이는 초록 점, 모노스페이스 라벨을 덕지덕지 붙이는 것\n- **숙련된 작업**: \"이 장식이 상태 변화를 전달하거나 중요한 행동으로 시선을 유도하는가?\"를 묻는 것. 답이 '아니오'라면 동기 없는 연출이므로 잘라냅니다\n\n사용자가 이 도구가 뭘 하는지, 자신이 어디 있는지, 다음에 뭘 해야 하는지 이해하는 데 도움이 안 되는 요소는 전부 시각적 노이즈입니다.\n\n## LLM이 슬롭을 뱉어내는 이유\n\n**1) 분포적 수렴 (통계적 평균값)**\n\nLLM은 가장 확률 높은 다음 토큰을 생성합니다. 별다른 제약이 없으면 시각적 선택지는 2019~2024년 사이 스크랩된 온갖 범용 Tailwind/Dribbble/튜토리얼 페이지의 통계적 평균으로 수렴합니다. 보라색 그라데이션, 둥근 카드, Inter 폰트, 3열 피처 그리드 같은 것들이죠.\n\n**2) RLHF의 '화려함' 함정**\n\n모델은 사람의 피드백으로 튜닝됩니다. 답변을 빠르게 평가하는 평가자들은 한눈에 공들인 것처럼 보이는, 화려하고 완성도 높아 보이는 결과물에 더 높은 점수를 주는 경향이 있습니다. 조용하고 기능적인 절제보다 번지르르한 마케팅 문구와 장식 배지가 급하게 평가하는 사람에게 더 좋은 점수를 받는 것입니다.\n\n**3) 컨텍스트 누출 (캔버스 위에서 생각을 소리 내어 말하기)**\n\n구현 세부사항이나 지시사항, 목표를 프롬프트에 담아 전달하면, LLM은 이 내부 맥락을 사용자용 카피나 장식 헤더에 그대로 흘려보내는 경우가 많습니다. 개발자가 \"이거 브라우저에서 클라이언트 사이드로 돌아가게 해줘\"라고 말하면, LLM은 헤더에 \"100% Client-Side WebAssembly Processing\"이라고 큼지막하게 박아 넣습니다.\n\n## UI 냄새(Smell) 분류\n\n### 1. 모노스페이스 '눈썹'과 전술적 가구\n모든 헤더와 카드 위에 작고 대문자에 자간을 넓힌 모노스페이스 라벨을 찍어 넣는 패턴입니다. 예: `01 — FUNCTION, NOT FORM`, `// ACTIVE | 37 UNITS`, `// SYSTEM STATUS: OPTIMAL`.\n\n모델이 평범한 컨테이너를 \"기술적\", \"체계적\", \"미래적\"으로 보이게 하려는 장식적 시도일 뿐입니다. 헤더 자체(예: `Project Settings`)만으로 섹션의 의미가 전달된다면 `// 02 — CONFIGURATION MODULE` 같은 눈썹은 필요 없습니다. 그냥 지우세요.\n\n### 2. 카피와 헤더에서의 컨텍스트 누출\nUI가 계속해서 자신의 백엔드, 아키텍처, 프롬프트 파라미터를 최종 사용자에게 설명하는 패턴입니다.\n\n- \"Built with Hugo. Written from Neovim.\"\n- \"All files processed locally in your browser for privacy.\" (내부용 유틸리티인데도)\n- \"One campus. One app.\" (경영진 브리핑 문구가 그대로 누출)\n- \"Real services, no mocks.\" (코드나 테스트 설명에)\n- \"Your upload is in the queue.\" / \"Not processed yet.\" (사람이 아니라 서버 상태를 말함)\n- `[Save 3 contacts as known people]` (데이터베이스 relation 필드 `known`이 그대로 라벨이 됨)\n\n모델이 자신에게 주어진 지시사항과 사용자가 읽어야 할 내용을 구분하지 못해서 생기는 현상입니다. 모든 문자열을 사용자의 눈으로 감사하세요. 이 도구를 쓰는 사람이 당신의 빌드 툴이나 아키텍처 제약에 관심이 있나요? 없다면 삭제합니다.\n\n### 3. 깜빡이는 배지와 가짜 텔레메트리\n깜빡일 이유가 전혀 없는 라벨 옆에 네온 초록/파랑 레이더 점을 붙이는 패턴입니다.\n\n- 로그인 상태에서 항상 활성화되어 있는 학생증 프로필의 `ACTIVE` 배지\n- 내부 시스템 로고 옆의 `VERIFIED` 알약 모양 뱃지\n- 정적인 페이지에 붙은 `LIVE`, `SYNCED`, `SYSTEM READY` 배지\n\nLLM의 학습 데이터에 시뮬레이션된 대시보드를 보여주는 SaaS 랜딩페이지가 잔뜩 포함되어 있어서 생기는 현상입니다. 배지는 예외적인 상태 변화(`DISCONNECTED`, `ERROR`, `SYNCING (3 items left)` 등)를 위한 것입니다. 상태가 정상적이고 영구적이라면 배지를 아예 띄우지 마세요. 진행 중인 백그라운드 프로세스를 나타내는 게 아니라면 배지를 절대 애니메이션하지 마세요.\n\n### 4. 범용 보라색/오로라 단일 문화\n아무 맥락 없는 `#6366f1` / `#8b5cf6` 인디고/바이올렛 primary 버튼, 135도 대각선 그라데이션, 배경에 흐릿하게 번지는 거대한 \"오로라\" 블롭 패턴입니다. 현대 템플릿 라이브러리에서 가장 과잉 대표되는 색상 조합이기 때문입니다.\n\n팔레트를 현실에 발붙이게 하세요. 고대비 중립색에 브랜드에 맞는, 신중하게 고른 단 하나의 액센트 컬러만 사용합니다. 단색이 더 확실하게 작동할 곳에 그라데이션을 쓰지 마세요.\n\n### 5. '손톱' 카드와 카드 인셉션\n카드 상단에 곡선 노치나 색깔 있는 알약 탭이 튀어나온(\"손톱\") 패턴, 또는 `repeat(auto-fit, minmax(280px, 1fr))` 그리드 안에 카드 안에 카드 안에 카드를 중첩시키는 패턴입니다.\n\nLLM이 여백과 시각적 위계를 다루는 데 서툴기 때문에 생깁니다. 타이포그래피 스케일이나 마진으로 콘텐츠를 구분하는 대신, 모든 것을 `border border-slate-200 rounded-xl p-4 shadow-sm` 같은 테두리 있는 컨테이너로 감싸버립니다.\n\n여백, 구분선, 미묘한 타이포그래피 위계로 콘텐츠를 분리하세요. 우선순위를 정해 주 작업 공간은 크고 비대칭적으로, 부가 정보는 압축적으로 배치합니다.\n\n### 6. 이모지와 아이콘 과잉 장식\n모든 헤더, 내비게이션 링크, 글머리 기호마다 이모지가 붙는 패턴입니다.\n\n- 🚀 Fast Performance\n- ✨ Smart Workflows\n- 💡 Pro Tip\n\nLLM이 아이콘을 대체할 의존성 없는 간편한 수단으로 이모지를 선택하기 때문입니다. UI 컨트롤과 헤딩에서 이모지는 아예 금지하세요. 아이콘이 필요하다면 일관되고 단일 두께의 아이콘 세트(Lucide, Phosphor, Heroicons 등)를 쓰고, 그 아이콘이 단순 색상이 아니라 명확성을 더하는지 확인하세요.\n\n### 7. 과시적인 마케팅 카피 (\"스터디그룹 슬롭\")\n모든 화면이 불안한 스타트업 랜딩페이지처럼 읽히는 패턴입니다.\n\n- 동사: Elevate, Supercharge, Unleash, Streamline, Empower, Unlock, Transform\n- 태그라인: \"Experience the power of task management with our cutting-edge intuitive interface.\"\n- 공허한 문장 공식: \"It's not just a dashboard — it's your command center.\"\n- 슬로건 7개짜리 로그인 화면: \"YOUR LANGUAGE SPACE — Thoughtful practice. Your pace. Your progress. Sign in to pick up where you left off.\"\n- 버튼 옆에 버튼 내용을 그대로 반복하는 힌트: `[Add a reference]` \"Add a reference to something whose value you know, then type its value.\"\n- 지시문을 라벨로 쓴 비활성 버튼: `[Select items to import]`\n\nRLHF 평가자들이 열정적이고 매끄럽게 들리는 산문에 보상을 주기 때문에 생깁니다. LLM은 화면이 뭘 하는지 모를 때 공허한 기업식 낙관주의로 빈 공간을 채웁니다.\n\n문자 그대로, 겸손하고 인간적인 카피를 쓰세요.\n- 나쁜 예: \"Supercharge your team's velocity with next-generation issue tracking.\" → 좋은 예: \"Assign bugs, track progress, and ship updates.\"\n- 나쁜 예: \"Welcome back, Alex! ✨ Ready to unleash today's potential?\" → 좋은 예: \"Projects\" 또는 \"Open Tasks\"\n- 나쁜 예: `[Add a reference]` + 설명 문장 → 좋은 예: `[Add a known value]`, 설명 문장 없음\n\n### 8. 2차 '세련된 AI' 함정\n범용 Tailwind 보라색을 피하려다가 예측 가능한 \"인디 해커 미학\"으로 과도하게 보정하는 패턴입니다.\n\n- 배경: 따뜻한 오트밀/크림 색 페이퍼 (`#FBF9F5`)\n- 타이포그래피: 고대비 에디토리얼 세리프(Fraunces, Playfair, Cormorant)와 JetBrains Mono의 조합\n- 액센트: 테라코타, 점토색, 세이지 그린\n- 테크 헤딩 위의 장식적 이중 슬래시(`//`)\n\n슬롭에 대한 반작용 트렌드 자체가 또 하나의 통계적 평균이 되어버린 것입니다. 디자인 언어는 실제 매체와 문제 도메인에 맞춰야 합니다. 기업용 재고 추적 시스템이 19세기 약국 카탈로그처럼 보일 필요는 없습니다.\n\n## 체크리스트: 출시 전 감사표\n\n| 점검 항목 | 통과 조건 | 위험 신호 |\n|---|---|---|\n| 동기 | 모든 애니메이션, 그라데이션, 테두리가 상태나 위계를 전달한다 | \"그냥 밋밋해 보여서 넣었다\" |\n| 눈썹 | 모노스페이스 태그와 번호는 실제 터미널 출력이나 일련번호에만 사용 | H2 위에 `01 // OVERVIEW - ACTIVE` |\n| 텔레메트리 | 배지와 상태 알약은 동적이거나 중요하거나 비정상적인 상태에만 등장 | 정적인 요소에 깜빡이는 초록 점, 내부 앱에 Verified 배지 |\n| 누출 | 사용자용 카피는 개발자의 기술 스택이나 프롬프트 이력이 아니라 사용자의 작업을 다룬다 | \"Processed client-side in browser\", \"Built with modern React hooks\" |\n| 카피 톤 | 직접적이고 평이하며 기능적인 명사와 동사 | Elevate, Unleash, Supercharge, Seamless, Intuitive, Empower |\n| 컨테이너 | 여백과 타입 대비로 레이아웃을 구조화 | 경직된 그리드 위 똑같이 생긴 둥근 테두리 카드 12개 |\n| 아이콘 | 깔끔한 단색 또는 단일 팔레트 아이콘, 명확한 기능적 의미 | 헤더와 버튼을 장식하는 이모지(✨, 🚀, 🔥) |\n\n## 요약 규칙\n\n만든 사람이 \"나 이거 만들 줄 안다\"는 걸 과시하기 위해서만 존재하는 디자인 선택이라면, 삭제하세요. 방해되지 않는 도구를 만드세요. 모든 픽셀에 이유를 부여하세요.\n\n## 정리\n\n이 글의 핵심은 결국 하나입니다. **모든 시각적 요소에는 사용자를 위한 분명한 이유가 있어야 한다**는 것입니다. LLM이 만드는 UI가 어딘가 비슷하고 과장되게 느껴지는 이유는 학습 데이터의 통계적 평균으로 수렴하기 때문이고, RLHF 평가 과정에서 화려함이 보상받기 때문이며, 내부 지시사항이 사용자 화면에 그대로 누출되기 때문입니다.\n\n실무에서는 LLM이 생성한 UI를 그대로 채택하기보다, 위 8가지 패턴(모노스페이스 눈썹, 컨텍스트 누출, 가짜 텔레메트리 배지, 보라색 그라데이션 단일 문화, 손톱 카드, 이모지 과잉, 과시적 마케팅 카피, 2차 세련된 AI 함정)이 끼어있는지 점검하고, 체크리스트를 기준으로 \"이 요소가 사용자의 이해와 행동에 실제로 도움이 되는가\"를 끊임없이 물어야 합니다. 특히 LLM 기반 코드 생성이나 v0, Cursor 같은 AI 코딩 도구를 많이 쓰는 프론트엔드 개발자라면, 결과물을 그대로 머지하기 전에 이 체크리스트를 거치는 것만으로도 제품의 신뢰도와 완성도를 크게 끌어올릴 수 있습니다.",
+          "url": "https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb",
+          "sourceName": "Hacker News (Top)",
+          "engagement": 823,
+          "contentType": "discussion",
+          "labels": [
+            "frontend",
+            "ai"
+          ],
+          "relevance": 78,
+          "topicId": "llm-ui-patterns",
+          "isTopicPrimary": true,
+          "slug": "llm-ui-smells-and-how-to-avoid-them",
+          "fullContent": "LLM UI Smells & How to Avoid Them\n\"The worst thing you can have in cinema is an unmotivated camera move. If you're panning across a scene, you better be following something moving through it, and that thing must have importance to the story. Otherwise, it's just 'Look at me, I'm a director' bullshit. A dolly-zoom that doesn't convey vertigo is just a director showing off a trick.\"\nThe exact same sickness has infected AI-generated software. LLMs constantly inject the digital equivalent of unmotivated camera moves: scroll parallax for the sake of parallax, ambient glowing purple orbs, glassmorphism blur filters, and gratuitous metadata eyebrows.\nThis guide outlines why models generate UI slop, catalogues the loudest smells, and provides practical rules for building restrained, human-grade interfaces.\n1. The Core Philosophy: The Motivated Move\nIn filmmaking, camera placement, lighting, and movement exist solely to serve the narrative and orient the audience. In UI/UX design, visual flourish and layout exist solely to orient the user, communicate state, and reduce cognitive friction.\nSlop: Adding an animated gradient border, a glowing backdrop blur, a pulsing green dot, and a monospace eyebrow because \"it looks like modern software.\"\nCraft: Asking, \"Does this flourish communicate a state change or guide attention to a high-priority action?\" If the answer is no, it is unmotivated. Cut it.\nIf an element does not help a user understand what the tool does, where they are, or what action to take next, it is visual noise.\n2. Why LLMs Emit Slop\nUnderstanding the root cause helps you diagnose and prevent it:\nDistributional Convergence (The \"Statistical Mean\"):\nLLMs generate the most probable next token. Unconstrained, an LLM's visual choices converge on the statistical average of every generic Tailwind/Dribbble/tutorial page scraped between 2019 and 2024: purple gradients, rounded cards, Inter font, 3-column feature grids.\nThe RLHF \"Flamboyance\" Trap:\nModels are tuned using human feedback. Evaluators rating responses quickly tend to reward output that looks high-effort, flashy, and complete at a glance. Flashy marketing fluff, decorative badges, and whiz-bang styling score higher with hasty reviewers than quiet, functional restraint.\nContext Leakage (The Agent \"Thinking Out Loud\" on the Canvas):\nWhen an LLM is prompted with implementation details, instructions, or goals, it frequently bleeds that internal prompt context into user-facing copy and decorative headers. A developer says \"Make this run client-side in the browser\", and the LLM plasters \"100% Client-Side WebAssembly Processing\" across the header.\n3. The Taxonomy of UI Smells\nSmell 1: Monospace \"Eyebrows\" & Tactical Furniture\nThe Smell: A tiny, uppercase, tracking-spaced, monospace label stamped above every single header or card:\n01 — FUNCTION, NOT FORM // ACTIVE | 37 UNITS or // SYSTEM STATUS: OPTIMAL.\nWhy it happens: The model tries to make a generic container look \"technical\", \"structured\", or \"futuristic.\" It's decorative cargo-culting.\nThe Fix: Remove the eyebrow. If the header alone (Project Settings) communicates what the section is, you don't need // 02 — CONFIGURATION MODULE.\nSmell 2: Context Leakage in Copy & Headers\nThe Smell: The UI constantly explains its own backend, architecture, or prompt parameters to the end user:\n\"Built with Hugo. Written from Neovim.\"\n\"All files processed locally in your browser for privacy.\" (on an internal utility)\n\"One campus. One app.\" (leaking the executive client brief)\n\"Real services, no mocks.\" (in code or test descriptions)\n\"Your upload is in the queue.\" / \"Not processed yet.\" (the server's state, not the person's)\n[Save 3 contacts as known people] (a database field, relation: known, turned into a label)\nWhy it happens: The model cannot separate instructions given to it from what the user needs to read.\nThe Fix: Audit every string through the user's eyes. Does the person using this tool care about your build tool or architectural constraints? If not, delete it.\nSmell 3: Pulsing Badges & Fake Telemetry\nThe Smell: Pulsing neon green or blue radar dots beside labels that have no reason to pulse:\nAn ACTIVE badge on a student ID profile that is always active while logged in.\nA VERIFIED pill next to an internal system logo.\nLIVE, SYNCED, or SYSTEM READY badges on static pages.\nWhy it happens: The LLM's training data is packed with SaaS landing pages showcasing simulated dashboards.\nThe Fix: Badges are for exceptional state changes (e.g., DISCONNECTED, ERROR, SYNCING (3 items left)). If a state is normal and perpetual, do not display a badge. Never animate a badge unless it represents an in-flight background process.\nSmell 4: The Generic Purple / Aurora Monoculture\nThe Smell: An unprovoked #6366f1 / #8b5cf6 indigo/violet primary button, 135° diagonal gradients, and giant blurry gradient \"aurora\" blobs in the background.\nWhy it happens: It is the single most over-represented color scheme in modern template libraries.\nThe Fix: Ground your palette. Use high-contrast neutrals with a single, deliberate, brand-specific accent color. Never use a gradient where a flat, confident solid color works better.\nSmell 5: \"Fingernail\" Cards & Card Inception\nThe Smell: Cards featuring a curved notch or colored pill tab sticking out of the top edge (\"fingernails\"), or nesting cards inside cards inside cards inside a repeat(auto-fit, minmax(280px, 1fr)) grid.\nWhy it happens: LLMs struggle with whitespace and visual hierarchy. Rather than using typographic scale or margins to separate content, they wrap everything in a bordered container (border border-slate-200 rounded-xl p-4 shadow-sm).\nThe Fix: Separate content with spacing, divider rules, or subtle typographic hierarchy. Establish priority: make the primary workspace large and asymmetric; make secondary details compact.\nSmell 6: Emoji & Icon Over-Decoration\nThe Smell: Every header, navigation link, and bullet point has an emoji prefix:\n🚀 Fast Performance\n✨ Smart Workflows\n💡 Pro Tip\nWhy it happens: LLMs reach for emojis as a zero-dependency shorthand for iconography.\nThe Fix: Ban emojis in UI controls and headings entirely. If an action or navigation item needs an icon, use a consistent, single-weight icon set (e.g., Lucide, Phosphor, Heroicons) and ensure the icon adds clarity, not just color.\nSmell 7: Performative Marketing Copy (\"Study-Group Slop\")\nThe Smell: Every screen reads like an insecure startup landing page:\nVerbs: Elevate, Supercharge, Unleash, Streamline, Empower, Unlock, Transform.\nTaglines: \"Experience the power of task management with our cutting-edge intuitive interface.\"\nEmpty syntactical formulas: \"It's not just a dashboard — it's your command center.\"\nLogin screens with seven slogans: \"YOUR LANGUAGE SPACE — Thoughtful practice. Your pace. Your progress. Sign in to pick up where you left off.\"\nA hint beside a button that repeats the button: [Add a reference] \"Add a reference to something whose value you know, then type its value.\"\nA disabled button labelled with an instruction: [Select items to import]\nWhy it happens: RLHF annotators reward enthusiastic, polished-sounding prose. When an LLM doesn't know what a screen does, it fills the void with vacuous corporate optimism.\nThe Fix: Write literal, humble, human copy:\nBad: \"Supercharge your team's velocity with next-generation issue tracking.\"\nGood: \"Assign bugs, track progress, and ship updates.\"\nBad: \"Welcome back, Alex! ✨ Ready to unleash today's potential?\"\nGood: \"Projects\" or \"Open Tasks\".\nBad: [Add a reference] with a sentence explaining it.\nGood: [Add a known value] and no sentence.\nSmell 8: The Second-Order \"Tasteful AI\" Trap\nThe Smell: In an attempt to avoid generic Tailwind purple, the LLM over-corrects to a predictable \"indie-hacker aesthetic\":\nBackground: Warm oatmeal / cream paper (#FBF9F5)\nTypography: High-contrast editorial serif (Fraunces, Playfair, Cormorant) paired with JetBrains Mono\nAccents: Terracotta, clay, or sage green\nDecorative double slashes (//) on tech headings\nWhy it happens: The counter-trend to slop has itself become a statistical average.\nThe Fix: Match the design language to the actual medium and problem domain. An enterprise inventory tracker shouldn't look like a 19th-century apothecary catalogue.\n4. The Filmmaker's Rulebook: Quick Checklist\nBefore shipping any UI screen or component, run it through this audit:\nCheck\nPass Condition\nRed Flag\nMotivation\nEvery animation, gradient, and border exists to communicate state or hierarchy.\n\"It looked too plain without it.\"\nEyebrows\nMonospace tags and numbers are only used for genuine terminal output or serial numbers.\n01 // OVERVIEW - ACTIVE above an H2.\nTelemetry\nBadges and status pills only appear for dynamic, critical, or non-default states.\nPulsing green dots on static things; Verified badges on internal apps.\nLeakage\nUser-facing copy discusses the user's task, not the developer's tech stack or prompt history.\n\"Processed client-side in browser\" or \"Built with modern React hooks\".\nCopy Voice\nDirect, plain-spoken, functional nouns and verbs.\nElevate, Unleash, Supercharge, Seamless, Intuitive, Empower.\nContainers\nWhitespace and type contrast structure the layout.\n12 identical rounded bordered cards on a rigid grid.\nIconography\nClean, monochrome or single-palette icons with dedicated functional meaning.\nEmojis (✨, 🚀, 🔥) decorating headers and buttons.\n5. Summary Rule\nIf a design choice only exists to announce that the creator knew how to make it, delete it.\nBuild tools that get out of the way. Make every pixel motivated.",
+          "category": "tech",
+          "publishedAt": "2026-12-06T13:36:11.000Z",
+          "language": "en",
+          "tags": [
+            "hackernews"
+          ]
+        },
+        {
+          "title": "Style in body is now valid HTML",
+          "titleKo": "body 안의 style 태그, 이제 유효한 HTML이 되다",
+          "summary": "HTML 검증기가 최근 업데이트되면서 body 안에 style 요소를 넣는 것이 조건부로 유효한 마크업으로 인정받게 되었습니다. 조건은 style 요소가 부모의 첫 번째 자식이어야 하고, 내부 CSS 규칙이 모두 @scope 안에 감싸져 있어야 한다는 것입니다. 브라우저는 이전부터 이 패턴을 지원해왔지만 명세상 검증기 기준으로는 최근에야 유효해졌습니다.",
+          "keyPoints": [
+            "body 내부 style 요소가 유효하려면 부모 요소의 첫 번째 자식이어야 한다",
+            "style 요소 안의 모든 CSS 규칙은 반드시 @scope 규칙으로 감싸야 한다",
+            "두 조건 중 하나라도 어기면 무효한 마크업으로 처리된다",
+            "브라우저 동작은 예전부터 동일했고, 이번 변경은 HTML 검증기 명세가 실제 동작을 따라잡은 것"
+          ],
+          "whyItMatters": "컴포넌트 단위로 마크업과 스타일을 함께 작성하는 패턴에서 @scope를 활용해 전역 스타일 오염 없이 body 내에 스타일을 안전하게 배치할 수 있다는 점을 알아두면 유용합니다.",
+          "article": "HTML 명세와 브라우저 동작이 오랫동안 미묘하게 어긋나 있던 부분이 최근 정리됐습니다. `<style>` 요소를 `<body>` 안에 넣는 방식인데요, 브라우저에서는 예전부터 멀쩡하게 동작했지만 HTML 검증기(validator) 기준으로는 줄곧 유효하지 않은 마크업이었습니다. 이번 업데이트로 특정 조건을 만족하면 `<body>` 내부의 `<style>`도 정식으로 유효한 HTML로 인정받게 되었습니다.\n\n## 무엇이 바뀌었나\n\n2026년 12월 1일 업데이트된 HTML 검증기는 `<body>` 안에 `<style>` 요소를 넣는 것을 허용합니다. 단, 아무렇게나 넣어도 되는 건 아니고 다음 두 가지 조건을 모두 충족해야 합니다.\n\n1. `<style>` 요소는 반드시 부모 요소의 **첫 번째 자식(first child)**이어야 합니다.\n2. `<style>` 요소 안의 모든 규칙은 반드시 `@scope` 규칙 안에 들어 있어야 합니다.\n\n즉, 단순히 `<style>`을 `<body>` 어딘가에 끼워 넣는 게 아니라, CSS 스코핑(scoping)을 명시적으로 선언한 상태에서만 허용된다는 뜻입니다.\n\n## 유효한 예시\n\n```html\n<body>\n  <div>\n    <style>\n      @scope {\n        h1 {\n          color: yellowgreen;\n        }\n      }\n    </style>\n    <h1>Testing</h1>\n  </div>\n</body>\n```\n\n위 코드에서는 `<style>`이 `<div>`의 첫 번째 자식이고, 내부 규칙이 `@scope` 블록 안에 감싸져 있어 조건을 모두 만족합니다.\n\n## 유효하지 않은 예시\n\n```html\n<body>\n  <div>\n    <h1>Testing</h1>\n    <style>\n      h1 {\n        color: yellowgreen;\n      }\n    </style>\n  </div>\n</body>\n```\n\n이 경우는 두 가지 이유로 무효 처리됩니다. 첫째, `<style>`이 `<div>`의 첫 번째 자식이 아니라 `<h1>` 다음에 위치해 있습니다. 둘째, 내부 CSS 규칙이 `@scope`로 감싸져 있지 않고 전역 선택자(`h1`)를 그대로 사용하고 있습니다.\n\n## 정리\n\n- HTML 검증기가 업데이트되면서 `<body>` 안의 `<style>` 요소가 조건부로 유효한 마크업이 되었습니다.\n- 조건은 두 가지입니다: `<style>`이 부모의 첫 번째 자식일 것, 그리고 내부 규칙이 전부 `@scope` 안에 있을 것.\n- 브라우저는 예전부터 이런 마크업을 문제없이 렌더링해왔지만, 검증기 차원에서는 이제야 명세와 실제 동작이 일치하게 된 것입니다.\n- 컴포넌트 단위로 마크업과 스타일을 묶어서 작성하는 패턴(예: 템플릿 조각, 서버 컴포넌트 등)을 쓰는 경우, `@scope`를 활용하면 전역 CSS 오염 없이 `<body>` 내부에 스타일을 안전하게 배치할 수 있다는 점에서 실무적으로 참고할 만합니다.",
+          "url": "https://olliewilliams.xyz/blog/style-in-body-now-valid/",
+          "sourceName": "Hacker News (Top)",
+          "engagement": 46,
+          "contentType": "discussion",
+          "labels": [
+            "frontend"
+          ],
+          "relevance": 68,
+          "isTopicPrimary": true,
+          "slug": "style-in-body-is-now-valid-html",
+          "fullContent": "Dec 1, 2026style in body is now valid HTMLThe HTML validator was recently updated. It is now valid to include a <style> element inside the <body> rather than the <head> - albeit only when meeting certain conditions. While this has always worked in browsers, until recently it was not technically valid.\nHere are the rules for using <style> inside of <body>:\nThe style element must be the first child of its parent.\nAll rules inside the style element must be inside a @scope rule.\nThe following is valid:\n<body>\n<div>\n<style>\n@scope {\nh1 {\ncolor: yellowgreen;\n}\n}\n</style>\n<h1>Testing</h1>\n</div>\n</body>\nThe following is invalid, for several reasons:\n<body>\n<div>\n<h1>Testing</h1>\n<style>\nh1 {\ncolor: yellowgreen;\n}\n</style>\n</div>\n</body>",
+          "category": "tech",
+          "publishedAt": "2026-12-04T20:50:07.000Z",
+          "language": "en",
+          "tags": [
+            "hackernews"
+          ]
+        },
+        {
+          "title": "Infisical/infisical (TypeScript)",
+          "titleKo": "Infisical/infisical (TypeScript)",
+          "summary": "Infisical은 비밀 정보, 인증서, 접근 권한, AI 에이전트를 보호하기 위한 오픈소스 플랫폼으로, 조직의 보안 관리를 통합적으로 처리합니다.",
+          "keyPoints": [
+            "비밀(secrets), 인증서, 접근 제어, AI 에이전트를 한 곳에서 관리하는 통합 보안 플랫폼",
+            "TypeScript 기반의 오픈소스 프로젝트로 커뮤니티 기여 가능"
+          ],
+          "whyItMatters": "개발자는 환경 변수, API 키, 민감한 정보를 안전하게 관리하고, 접근 제어를 세밀하게 설정할 수 있는 중앙화된 솔루션이 필요합니다.",
+          "url": "https://github.com/Infisical/infisical",
+          "sourceName": "GitHub Trending",
+          "engagement": 32665,
+          "contentType": "repo",
+          "labels": [
+            "typescript",
+            "devops"
+          ],
+          "relevance": 58,
+          "isTopicPrimary": true,
+          "slug": "infisicalinfisical-typescript",
+          "category": "tech",
+          "publishedAt": "2026-12-07T04:02:21.170Z",
+          "language": "en",
+          "tags": [
+            "github",
+            "TypeScript"
+          ]
+        },
+        {
+          "title": "Pelican Ride – a 3D ASCII pelican on a bicycle, rendered in a single <pre>",
+          "titleKo": "Pelican Ride – 자전거를 탄 3D ASCII 펠리칸, 단일 <pre> 태그로 렌더링",
+          "summary": "HTML의 단일 `<pre>` 태그 내에서 ASCII 아트를 활용해 3D 펠리칸이 자전거를 타는 애니메이션을 표현한 창의적인 웹 프로젝트입니다.",
+          "keyPoints": [
+            "최소한의 HTML 구조(`<pre>` 태그 하나)로 3D 시각 효과 구현",
+            "ASCII 아트를 활용한 순수 텍스트 기반의 창의적인 애니메이션 표현"
+          ],
+          "whyItMatters": "웹의 본질적인 기술만으로도 충분히 창의적인 경험을 만들 수 있으며, 접근성을 유지하면서 시각적 표현을 구현하는 방법을 보여줍니다.",
+          "url": "https://chetaslua.github.io/pelican-ride/",
+          "sourceName": "Hacker News (Top)",
+          "engagement": 8,
+          "contentType": "discussion",
+          "labels": [
+            "frontend"
+          ],
+          "relevance": 65,
+          "isTopicPrimary": true,
+          "slug": "pelican-ride-a-3d-ascii-pelican-on-a-bicycle-rendered-in-a-single-pre",
+          "category": "tech",
+          "publishedAt": "2026-12-07T03:41:28.000Z",
+          "language": "en",
+          "tags": [
+            "hackernews"
+          ]
+        }
+      ]
+    },
+    {
+      "category": "insight",
+      "items": [
+        {
+          "title": "This Week In React 308",
+          "titleKo": "This Week In React 308",
+          "summary": "React 생태계의 주간 뉴스레터로 Next.js, Storybook, RSC, INP 최적화 등 프론트엔드 주요 소식과 Expo Router, RTL, Metro 같은 개발 도구, 그리고 Effect, Vite, Node.js 관련 업데이트를 다룹니다.",
+          "keyPoints": [
+            "Next.js, Storybook, RSC(React Server Components), INP 성능 최적화 등 React 생태계 핵심 토픽 커버",
+            "Expo Router, Fabric, RTL, DevTools 등 개발 도구 및 플랫폼 별 최신 소식 포함",
+            "Effect, Vite, CSS, Node.js 등 다양한 개발 기술 스택 업데이트 정리"
+          ],
+          "whyItMatters": "React 개발자가 한 주의 주요 업데이트, 라이브러리 변화, 성능 최적화 팁을 한눈에 파악할 수 있습니다.",
+          "url": "https://substack.thisweekinreact.com/p/this-week-in-react-308",
+          "sourceName": "This Week In React",
+          "contentType": "article",
+          "labels": [
+            "frontend"
+          ],
+          "relevance": 72,
+          "isTopicPrimary": true,
+          "slug": "this-week-in-react-308",
+          "category": "insight",
+          "publishedAt": "2026-12-04T13:31:51.000Z",
+          "language": "en"
+        }
+      ]
+    }
+  ]
+}
