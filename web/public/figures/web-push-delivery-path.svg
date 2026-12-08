@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="422" viewBox="0 0 900 422" role="img" aria-labelledby="title desc">
+  <title id="title">웹 푸시 구독과 발송 흐름</title>
+  <desc id="desc">구독할 때 페이지가 브라우저에서 받은 구독 정보를 앱 서버에 저장합니다. 발송할 때 앱 서버는 푸시 서비스로 요청을 보내고 서비스 워커가 알림을 표시합니다.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0l10 5-10 5z" fill="#a64d31"/></marker></defs>
+  <rect width="900" height="422" rx="16" fill="#f4f1ea"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" fill="#1d1d1f">
+    <text x="37" y="49" font-size="28" font-weight="700">웹 푸시에서 구독과 발송이 가는 길</text>
+    <text x="37" y="103" font-size="19" fill="#a64d31" font-weight="700">구독할 때</text>
+    <text x="37" y="260" font-size="19" fill="#a64d31" font-weight="700">보낼 때</text>
+    <g fill="#fffdf8" stroke="#d8d3c8">
+      <rect x="38" y="126" width="215" height="72" rx="9"/>
+      <rect x="342" y="126" width="215" height="72" rx="9"/>
+      <rect x="646" y="126" width="215" height="72" rx="9"/>
+      <rect x="38" y="282" width="215" height="72" rx="9"/>
+      <rect x="342" y="282" width="215" height="72" rx="9"/>
+      <rect x="646" y="282" width="215" height="72" rx="9"/>
+    </g>
+    <g fill="none" stroke="#a64d31" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M261 163h72"/><path d="M565 163h72"/>
+      <path d="M261 319h72"/><path d="M565 319h72"/>
+    </g>
+    <g text-anchor="middle" font-size="21" font-weight="700">
+      <text x="145" y="156">사용자</text><text x="449" y="156">브라우저</text><text x="753" y="156">앱 서버</text>
+      <text x="145" y="312">앱 서버</text><text x="449" y="312">푸시 서비스</text><text x="753" y="312">서비스 워커</text>
+    </g>
+    <g text-anchor="middle" font-size="17" fill="#6b6760">
+      <text x="145" y="181">알림 켜기 버튼 누름</text><text x="449" y="181">권한 확인 후 구독 생성</text><text x="753" y="181">구독 주소와 키 저장</text>
+      <text x="145" y="337">구독 주소로 요청</text><text x="449" y="337">발신자 확인 후 중계</text><text x="753" y="337">이벤트를 받아 알림 표시</text>
+    </g>
+    <path d="M38 222h823" stroke="#d8d3c8"/>
+    <text x="38" y="394" font-size="17" fill="#6b6760">푸시 서비스의 접수 응답과 사용자의 알림 열람은 서로 다른 상태입니다.</text>
+  </g>
+</svg>
