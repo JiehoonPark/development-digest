@@ -1,0 +1,97 @@
+{
+  "slug": "2026-12-09-web-push-subscription-delivery",
+  "date": "2026-12-09",
+  "title": "웹 푸시가 안 올 때, 권한부터 발송까지 어디를 봐야 할까",
+  "dek": "알림을 허용했는데도 주문 알림이 오지 않는다면 어디부터 봐야 할까요? 브라우저 권한, 구독 저장, 푸시 서비스의 접수, 알림 표시를 나눠 구현하고 확인합니다.",
+  "tags": [
+    "Service Worker",
+    "Push API",
+    "권한"
+  ],
+  "readingMinutes": 20,
+  "cover": {
+    "src": "/covers/2026-12-09-web-push-subscription-delivery.jpg",
+    "alt": "검은 배경에 웹 푸시와 알림 허용 뒤에 확인할 것이라는 문구를 크게 배치한 커버",
+    "style": "typography"
+  },
+  "tldr": [
+    "알림 권한을 받는 것과 서버가 보낼 수 있는 구독을 만드는 것은 별개입니다.[1][2]",
+    "iOS와 iPadOS에서 웹 푸시는 홈 화면에 추가해 앱으로 실행한 뒤, 사용자가 버튼을 직접 눌렀을 때 요청합니다.[3]",
+    "푸시 서비스의 접수 응답은 메시지가 기기에 도착하거나 사용자에게 표시됐다는 뜻이 아닙니다.[4]"
+  ],
+  "body": "## 주문 페이지를 닫아도 알림을 받고 싶다면\n\n사용자가 주문 알림을 켰는데 탭을 닫은 뒤엔 아무 소식도 없다고 해 봅시다. 브라우저 설정에는 이 사이트의 알림이 허용돼 있습니다. 그래도 서버에 구독 주소가 없다면 보낼 곳을 알 수 없습니다.[1][2]\n\n쇼핑몰의 주문 상태 알림을 맡았다고 가정해 봅시다.\n\n- 주문 화면을 닫은 뒤에도 수령할 수 있게 되면 알립니다.\n- 결제 직후 모든 사용자에게 권한을 묻지 않고, 원하는 사람만 해당 주문 화면에서 켭니다.\n- 아이폰에서 바로 켤 수 없는 환경이라면 홈 화면 앱으로 여는 방법을 안내하고, 알림을 켜지 않아도 주문 상태를 볼 수 있게 합니다.\n- 잠금 화면에는 주문 내역이나 수령인 이름을 넣지 않고, 자세한 내용은 로그인한 주문 화면에서만 보여 줍니다.\n\n![알림 설정에 허용 상태가 보이고 서비스 워커가 생성한 알림 본문에 주문 상태가 바뀌었다고 표시된 크롬 실습 화면](/figures/web-push-worker-result.png \"그림 1 · 권한이 허용된 상태와 워커가 실제로 만든 알림은 따로 확인합니다\")\n\n오른쪽 문구는 크롬에 테스트 푸시를 넣고 워커가 만든 알림을 읽은 결과입니다. 이 글은 구독·발송·표시를 따로 검사해 알림이 안 왔을 때 어느 기록부터 봐야 하는지 짚습니다.\n\n## 알림을 켠 순간 서버에 무엇이 남아야 할까\n\n서비스 워커(Service Worker)는 페이지와 별개로 동작하는 스크립트입니다. 활성 워커가 있으면 페이지가 닫혀 있어도 브라우저가 워커를 시작해 푸시 이벤트를 넘길 수 있습니다.[1]\n\n![사용자가 알림을 켜면 브라우저에서 앱 서버로 구독 정보가 저장되고, 발송 시에는 앱 서버에서 푸시 서비스를 거쳐 서비스 워커로 전달되는 흐름](/figures/web-push-delivery-path.svg \"그림 2 · 구독을 저장하는 요청과 나중에 알림을 보내는 요청은 서로 다른 경로를 탑니다\")\n\n알림 권한은 현재 출처에서 시스템 알림을 표시해도 된다는 허락입니다.[2] 서버가 보내려면 푸시 서비스가 발급한 주소와 암호화 정보가 든 `PushSubscription`이 필요합니다.[1] 권한이 허용돼도 구독 생성이나 서버 저장은 실패할 수 있습니다.\n\n### 버튼을 누르기 전에 준비할 일\n\n워커 등록과 공개 키 조회는 화면이 열렸을 때 해도 됩니다. 버튼을 눌렀을 때 바로 `subscribe()`를 호출할 수 있도록, 워커 활성화를 기다리고 기존 구독도 미리 읽어 둡니다.[5][6]\n\n```js\n// client.js: 워커 등록과 공개 키 조회가 끝난 뒤 연결하는 부분\nconst manager = registration.pushManager;\nconst existing = await manager.getSubscription();\n\nasync function enablePush(manager, applicationServerKey, existing) {\n  if (Notification.permission === 'denied') return 'denied';\n  const subscription = existing ?? await manager.subscribe({\n    userVisibleOnly: true,\n    applicationServerKey,\n  });\n  const response = await fetch('/api/push-subscriptions', {\n    method: 'POST',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(subscription),\n  });\n  if (!response.ok) throw new Error('구독을 저장하지 못했습니다.');\n  return 'subscribed';\n}\n\nenableButton.addEventListener('click', async () => {\n  try {\n    statusLine.textContent = await enablePush(manager, applicationServerKey, existing);\n  } catch (error) {\n    statusLine.textContent = error.message;\n  }\n});\n```\n\n예제는 별도로 권한 팝업을 띄우는 대신 클릭 시 구독 API를 바로 호출합니다.[6] 구독에는 보안 컨텍스트가 필요하고 `userVisibleOnly`로 사용자에게 보이는 알림 용도임을 지정합니다.[5]\n\n아래는 크롬의 초기 권한을 읽고, 자동화로 권한을 차단한 뒤 버튼을 누른 결과입니다. 권한 팝업과 외부 서비스 구독은 실험에 포함하지 않았습니다.\n\n```text\n알림 권한: default\n차단 상태의 버튼: denied\n```\n\n### 아이폰에서는 아이콘을 눌러 연 화면이 출발점입니다\n\nWebKit이 iOS와 iPadOS 16.4에서 웹 푸시를 도입한 대상은 홈 화면 웹 앱입니다. 일반 브라우저 탭에서 사이트를 여는 것과는 다릅니다. 홈 화면에 추가한 뒤 아이콘으로 앱을 열고, 앱 안의 버튼을 직접 눌러야 권한을 요청할 수 있습니다.[3] 매니페스트의 `display`를 `standalone`으로 지정하는 구성을 쓸 수 있습니다.[3]\n\n```json\n{\n  \"name\": \"주문 알림\",\n  \"id\": \"/\",\n  \"start_url\": \"/orders\",\n  \"display\": \"standalone\"\n}\n```\n\n아이폰 동작은 WebKit 문서를 근거로 했으며 실기기에서는 시험하지 않았습니다. 지원하지 않는 환경에선 브라우저 이름만 보고 버튼을 노출하지 말고, 홈 화면으로 여는 안내나 주문 상태 화면을 남깁니다.[3]\n\n## 서버에서는 빈 본문과 데이터 중 무엇을 보낼까\n\n발송 서버는 저장해 둔 구독 주소로 HTTPS 요청을 보냅니다. VAPID(Voluntary Application Server Identification)를 쓰면 서버가 비공개 키로 서명한 토큰을 보내고, 푸시 서비스가 공개 키로 그 서명을 확인합니다.[7][4] 구독 때 전달한 공개 키와 발송에 쓰는 키 쌍은 맞아야 합니다. 구독에 들어 있는 암호화용 키는 VAPID의 서명 키와 용도가 다릅니다.[5][7]\n\nNode.js의 `web-push` 라이브러리가 HTTPS 요청, 서명, 데이터 암호화를 맡습니다.[8] 호출할 때 빈 본문으로 보낼지, 워커가 문구를 고를 데이터를 넣을지 결정합니다.\n\n```js\n// send.mjs\nimport webpush from 'web-push';\n\nexport function createSender(vapidDetails, transport = {}) {\n  return async function sendPush(subscription, message) {\n    const payload = message === null ? null : JSON.stringify(message);\n    try {\n      const response = await webpush.sendNotification(subscription, payload, {\n        vapidDetails,\n        TTL: 300,\n        ...transport,\n      });\n      return { action: 'accepted', status: response.statusCode };\n    } catch (error) {\n      if (error.statusCode === 410) {\n        return { action: 'remove', status: error.statusCode };\n      }\n      if (error.statusCode === 404) {\n        return { action: 'review-endpoint', status: error.statusCode };\n      }\n      throw error;\n    }\n  };\n}\n```\n\n`TTL`은 메시지를 보관할 수 있는 시간을 초 단위로 지정합니다.[4][8] 코드의 값은 실습 설정입니다. 운영에서는 수령 가능 시간이 지난 뒤 알림이 와도 소용이 없는지부터 보고 정합니다. 비공개 키는 서버에서만 보관하고, 배포 때마다 새로 생성하지 않습니다. 기존 공개 키로 묶인 구독은 대응하는 비공개 키가 필요하므로, 키를 바꿀 때는 구독별로 어떤 키를 썼는지 추적하거나 새 키로 구독을 다시 받아야 합니다.[5][7]\n\n로컬 HTTPS 수신기로 두 요청을 보냈습니다. 응답 코드는 실험에서 지정했지만 본문 크기, 인코딩 헤더, VAPID 토큰의 서명과 대상 출처는 실제 요청에서 확인했습니다.\n\n```text\n빈 본문: 201 accepted, 본문 0바이트\n데이터: 201 accepted, aes128gcm, VAPID 서명 검증 통과\n구독 응답: 404 review-endpoint\n구독 응답: 410 remove\n일시 오류: 429 예외 전달\n```\n\n### 워커는 데이터가 없거나 깨져도 알림을 표시합니다\n\n푸시 이벤트가 오면 워커는 `showNotification()`으로 알림 표시를 요청합니다.[1][9] 이 호출은 비동기이므로 `waitUntil()`에 작업을 넘겨, 브라우저가 작업이 진행 중임을 알게 합니다.[10] 데이터를 넣지 않았다고 해서 알림을 생략하지는 않습니다. 서비스 워커로 처리하는 사파리 웹 푸시에서는 수신 직후 사용자가 볼 알림을 표시해야 합니다.[6]\n\n```js\n// sw.js\nself.addEventListener('push', (event) => {\n  event.waitUntil(showPush(event));\n});\n\nasync function showPush(event) {\n  let message = {};\n  try {\n    message = event.data?.json() ?? {};\n  } catch {\n    // 본문을 읽지 못해도 기본 알림은 표시합니다.\n  }\n  const body = message?.type === 'order-ready'\n    ? '주문 상태가 바뀌었습니다.'\n    : '앱에서 새 소식을 확인하세요.';\n  await self.registration.showNotification('주문 알림', {\n    body,\n    tag: 'orders-update',\n  });\n}\n\nself.addEventListener('notificationclick', (event) => {\n  event.notification.close();\n  event.waitUntil(self.clients.openWindow('/orders'));\n});\n```\n\n크롬 개발자 도구 프로토콜로 워커에 메시지를 세 종류 주입하고, 브라우저에 등록된 알림의 본문을 읽었습니다. 이 검사는 브라우저의 구독 서비스와 위 HTTPS 수신기를 연결하지 않고, 워커의 수신 구간만 분리해서 확인한 것입니다.\n\n```text\n워커 빈 본문: 앱에서 새 소식을 확인하세요.\n워커 데이터: 주문 상태가 바뀌었습니다.\n워커 깨진 본문: 앱에서 새 소식을 확인하세요.\n```\n\n알림을 누르면 워커에 `notificationclick` 이벤트가 옵니다.[11] 예제는 메시지에 임의의 이동 주소를 싣지 않고 고정된 주문 화면을 엽니다. 주문의 최종 상태는 페이지에서 다시 읽습니다. 푸시를 받은 뒤 사용자가 알림을 열기 전에도 주문 상태는 바뀔 수 있기 때문입니다.\n\n## 알림이 안 왔을 때 확인하는 순서\n\n### 버튼이 있는데 권한 창이 안 뜹니다\n\n이미 권한이 차단됐거나, 아이폰에서 홈 화면 앱이 아닌 브라우저 탭을 열었을 수 있습니다.[3][2] 차단 상태라면 버튼을 다시 눌러보라고 하지 말고 설정에서 권한을 바꾸는 방법을 안내합니다. 홈 화면 앱에서도 안 뜨면 클릭 핸들러가 워커 등록이나 키 조회를 먼저 기다리는지 확인합니다. 준비가 끝난 뒤 버튼을 활성화하면 요청을 클릭 시점에 시작할 수 있습니다.[5][6]\n\n### 허용이라고 나왔는데 서버에 보낼 주소가 없습니다\n\n브라우저의 권한과 서버의 저장 성공을 같은 상태로 표시하면 이 둘을 구분하기 어렵습니다.[1][2] 먼저 브라우저에 구독이 있는지 보고, 그다음 로그인한 계정에 구독 저장 요청이 성공했는지 확인합니다. 저장 요청에는 세션 인증과 사이트 간 요청 위조 방어를 적용하고 구독 주소 전체나 키를 로그에 남기지 않습니다.[1] 발송 서버는 허용한 푸시 서비스로만 나가도록 제한합니다. 로그아웃이나 알림 끄기 때 서버의 계정 연결도 제거해, 공유 기기에 이전 계정 알림이 남지 않게 합니다.\n\n### 발송은 성공했는데 알림 기록이 없습니다\n\n푸시 서비스의 `201`은 접수됐다는 응답이며 기기 전달을 확인하지 않습니다.[4] 발송 결과부터 화면까지 하나의 성공 지표로 세지 말고, 접수 기록과 워커에서 표시하는 단계로 나눕니다. 워커에 직접 테스트 푸시를 넣어 표시가 되는지 확인하면, 데이터 해석이나 권한 문제를 외부 전달 문제와 분리할 수 있습니다. 워커까지 통과하면 실제 기기에서 홈 화면 앱으로 열었는지, 운영체제 알림이나 집중 모드 설정은 어떤지 확인합니다.[3]\n\n### 어떤 실패에만 재시도해야 할지 모르겠습니다\n\n만료된 구독을 계속 큐에 넣으면 같은 실패를 반복합니다. Apple은 만료된 토큰에 `410`을, 잘못된 요청 경로에는 `404`를 문서화합니다.[6] 웹 푸시 명세에도 만료된 구독으로 발송했을 때 `404`를 반환하는 경우가 있으므로, 공급자와 응답 사유를 확인하고 구독이 만료됐으면 발송 목록에서 빼는 쪽이 안전합니다.[4][6] 반대로 발송 제한에 걸린 `429`는 구독을 지울 근거가 아닙니다. 재시도를 한다면 `Retry-After`와 알림의 유효 시간을 모두 확인합니다.[4]\n\n## 정리\n\n주문 알림이 오지 않으면 권한이 허용됐는지에서 멈추지 않습니다. 브라우저 구독이 계정에 저장됐는지, 푸시 서비스가 발송을 받아들였는지, 워커가 알림을 만들었는지를 차례로 확인합니다. 여기까지 분리돼 있으면 본문을 넣을지 말지는 전달 경로를 바꾸지 않고 고를 수 있습니다.\n\n| 기준 | 빈 본문으로 발송 | 암호화한 데이터와 함께 발송 |\n| --- | --- | --- |\n| 열기 전 문구 | 기본 문구 | 이벤트 유형에 따라 다른 문구 |\n| 워커에서 필요한 일 | 기본 알림 표시 | 해석하고 실패하면 기본 알림 표시 |\n| 발송 서버에서 검증할 일 | 구독 주소와 서명 | 구독 주소, 서명, 본문 암호화 |\n| 화면 밖에 남기는 정보 | 본문으로 보내는 정보 없음 | 알림에 넣어도 되는 값만 골라 전송 |\n| 클릭한 뒤 주문 상태 | 로그인한 화면에서 조회 | 로그인한 화면에서 조회 |\n\n- 알림을 열어야 상세 상태를 볼 수 있고 기본 문구로 충분하다면 빈 본문을 고릅니다.\n- 수령 가능과 배송 지연을 열기 전부터 구분해야 한다면 데이터가 있는 방식을 고릅니다. 잠금 화면에 노출해도 되는 유형만 보내고 주문 상세는 화면에서 조회합니다.\n- 화면 안에서 주문 상태가 바뀌는 것만 보여 주면 된다면 웹 푸시부터 붙이지 않습니다. 알림 권한 없이 쓸 수 있는 주문 상태 화면부터 완성합니다.",
+  "actions": [
+    "크롬의 서비스 워커 개발자 도구에서 기본 테스트 푸시를 보내고, 알림을 받지 못했을 때 권한 설정과 워커 오류를 따로 확인합니다.",
+    "아이폰에서 같은 주소를 일반 탭과 홈 화면 앱으로 열어 보고, 앱 안의 버튼을 눌렀을 때만 권한 요청 흐름이 시작되는지 확인합니다.",
+    "발송 로그의 성공 필드가 접수를 뜻하는지 확인하고, 주소 오류와 구독 만료가 같은 재시도 큐로 들어가지 않는지 점검합니다."
+  ],
+  "sources": [
+    {
+      "id": 1,
+      "title": "Push API - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Push_API"
+    },
+    {
+      "id": 2,
+      "title": "Notification: requestPermission() static method - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Notification/requestPermission_static"
+    },
+    {
+      "id": 3,
+      "title": "Web Push for Web Apps on iOS and iPadOS",
+      "publisher": "WebKit",
+      "url": "https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/",
+      "publishedAt": "2023-02-16"
+    },
+    {
+      "id": 4,
+      "title": "RFC 8030: Generic Event Delivery Using HTTP Push",
+      "publisher": "datatracker.ietf.org",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8030"
+    },
+    {
+      "id": 5,
+      "title": "PushManager: subscribe() method - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe"
+    },
+    {
+      "id": 6,
+      "title": "Sending web push notifications in web apps and browsers",
+      "publisher": "Apple Developer",
+      "url": "https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers"
+    },
+    {
+      "id": 7,
+      "title": "RFC 8292: Voluntary Application Server Identification (VAPID) for Web Push",
+      "publisher": "datatracker.ietf.org",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8292"
+    },
+    {
+      "id": 8,
+      "title": "GitHub - web-push-libs/web-push: Web Push library for Node.js",
+      "publisher": "github.com",
+      "url": "https://github.com/web-push-libs/web-push"
+    },
+    {
+      "id": 9,
+      "title": "ServiceWorkerRegistration: showNotification() method - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/showNotification"
+    },
+    {
+      "id": 10,
+      "title": "ExtendableEvent: waitUntil() method - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/ExtendableEvent/waitUntil"
+    },
+    {
+      "id": 11,
+      "title": "ServiceWorkerGlobalScope: notificationclick event - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerGlobalScope/notificationclick_event"
+    }
+  ]
+}
