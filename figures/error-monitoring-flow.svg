@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="572" viewBox="0 0 900 572" role="img" aria-labelledby="title desc">
+  <title id="title">결제 화면 오류가 알림으로 가는 경로</title>
+  <desc id="desc">렌더 오류는 리액트 오류 경계에서 대체 화면으로 바뀌고, 처리되지 않은 오류는 브라우저 전역에서 관찰합니다. 두 경로의 오류 이벤트에서 사용자 정보를 제거한 뒤 수집합니다. 빌드가 먼저 올린 소스맵은 서비스에서 스택을 복원하는 데 쓰이며, 알림은 운영 환경과 사용자 영향 기준을 평가합니다.</desc>
+  <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L8 4 L0 8 Z" fill="#a64d31"/></marker></defs>
+  <rect width="900" height="572" rx="24" fill="#f4f1ea"/>
+  <g font-family="Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif" fill="#1d1d1f">
+    <text x="42" y="48" fill="#a64d31" font-size="18" font-weight="700">브라우저 오류 수집 흐름</text>
+    <text x="42" y="85" font-size="29" font-weight="700">화면은 즉시 복구하고, 알림은 기준을 세워 보냅니다</text>
+    <g fill="none" stroke="#a64d31" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M235 190 V210 H355 V230"/>
+      <path d="M665 190 V210 H545 V230"/>
+      <path d="M450 306 V347"/>
+      <path d="M298 387 H316"/>
+      <path d="M450 425 V468"/>
+    </g>
+    <g fill="#fffcf6" stroke="#d8d3c8" stroke-width="1.5">
+      <rect x="42" y="116" width="386" height="74" rx="12"/>
+      <rect x="472" y="116" width="386" height="74" rx="12"/>
+      <rect x="318" y="232" width="264" height="74" rx="12"/>
+      <rect x="42" y="350" width="253" height="75" rx="12"/>
+      <rect x="318" y="350" width="264" height="75" rx="12"/>
+      <rect x="318" y="470" width="264" height="74" rx="12"/>
+    </g>
+    <g font-size="21" font-weight="700">
+      <text x="60" y="145">오류 경계</text><text x="490" y="145">브라우저 전역 핸들러</text>
+      <text x="337" y="261">전송 직전 필터</text>
+      <text x="60" y="380">빌드에서 미리 올린 소스맵</text>
+      <text x="337" y="380">Sentry에서 원본 위치 복원</text>
+      <text x="337" y="499">운영팀에 알림</text>
+    </g>
+    <g fill="#6b6760" font-size="17">
+      <text x="60" y="173">렌더 오류 → 해당 구역만 대체</text>
+      <text x="490" y="173">처리되지 않은 오류 → 사건 기록</text>
+      <text x="337" y="289">개인정보 제거 또는 전송 제외</text>
+      <text x="60" y="407">배포한 번들과 같은 산출물</text>
+      <text x="337" y="407">줄·열을 배포 전 코드에 대응</text>
+      <text x="337" y="527">운영 환경과 사용자 영향 평가</text>
+    </g>
+  </g>
+</svg>
