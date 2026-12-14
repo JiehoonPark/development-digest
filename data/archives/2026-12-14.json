@@ -1,0 +1,188 @@
+{
+  "date": "2026-12-14",
+  "sections": [
+    {
+      "category": "tech",
+      "items": [
+        {
+          "title": "Building Automated Video-to-Prompt Pipelines with Remote HTTP MCP",
+          "titleKo": "Remote HTTP MCP로 구축하는 영상-프롬프트 자동화 파이프라인",
+          "summary": "이 글은 로컬 FFmpeg·ASR 글루 코드의 운영 부담을 없애기 위해 JSON-RPC 2.0 기반 Remote HTTP MCP 엔드포인트로 영상을 구조화된 프롬프트로 변환하는 파이프라인을 다룹니다. VFR→CFR 전처리, events/assets/shots/segments로 구성된 4계층 JSON 스키마, 의존성 없는 Python 비동기 폴링 클라이언트, 그리고 실제 운영 시 염두에 둬야 할 한계까지 설명합니다.",
+          "keyPoints": [
+            "로컬 ffmpeg 버전 drift, VFR 타임스탬프 어긋남, 프롬프트 포맷 불일치 문제를 Remote HTTP MCP 엔드포인트(https://promptvv.com/api/mcp)로 해결한다.",
+            "모바일/메신저 클립은 VFR이므로 ffmpeg로 CFR(고정 프레임레이트)로 정규화해야 샷 타임라인과 발화 구간이 정확히 맞아떨어진다.",
+            "events, assets(characters/scenes/props), shots(카메라·행동·대사), segments로 구성된 4계층 JSON 스키마로 영상 이해와 생성기를 분리한다.",
+            "urllib.request만 사용하는 의존성 없는 Python 클라이언트가 idempotency key와 지수 백오프 폴링으로 안전하게 작업을 제출·추적한다.",
+            "픽셀 단위 완전 복제 불가, 비공개 영상 미지원, 장시간 영상의 사전 분할 필요성 등 실무 한계를 명확히 알아야 한다."
+          ],
+          "whyItMatters": "영상 기반 AI 생성 워크플로우를 자동화하려는 프론트엔드·풀스택 개발자에게, 로컬 미디어 바이너리 의존 없이 표준 JSON-RPC 인터페이스로 구조화된 데이터를 받는 패턴은 CI/CD와 에이전트 통합 모두에 적용 가능한 실용적인 설계 지침이 된다.",
+          "article": "영상 기반 AI 워크플로우를 자동화하다 보면 의외로 병목은 다운스트림 비디오 생성기가 아니라, 참고 영상을 일관되고 기계가 읽을 수 있는 프롬프트 구조로 바꾸는 과정에서 생깁니다. 팀원마다 로컬 머신에 FFmpeg와 음성 인식(ASR) 스크립트를 제각각 유지보수하다 보면 금세 깨지기 쉬운 파이프라인이 만들어지죠. 이 글에서는 JSON-RPC 2.0 기반 Remote HTTP MCP(Model Context Protocol) 엔드포인트(`https://promptvv.com/api/mcp`)를 이용해 영상을 구조화된 프롬프트로 변환하는 자동화 파이프라인을 어떻게 구성하는지 정리합니다. VFR→CFR 전처리, 4계층 JSON 출력 스키마, 의존성 없는 Python 비동기 폴링 클라이언트, 그리고 실제 운영 시 염두에 둬야 할 한계까지 다룹니다.\n\n## 로컬 파이프라인이 아니라 Remote HTTP MCP를 쓰는 이유\n\n로컬에서 직접 영상 분석 파이프라인을 운영하면 운영 부담이 빠르게 누적됩니다.\n\n- OS마다 시스템 ffmpeg 버전이 제각각이고\n- 모바일 클립은 가변 프레임레이트(VFR)를 가지고 있어 타임스탬프가 흔들리고\n- 샷 전환 구간에서 ASR 타임스탬프가 어긋나며\n- 스크립트와 에이전트 세션마다 프롬프트 포맷이 달라지는\n\n문제가 쌓이게 됩니다. 영상 분석 기능을 Remote HTTP MCP 엔드포인트(`https://promptvv.com/api/mcp`)로 노출하면 이런 문제들을 깔끔하게 해결할 수 있습니다.\n\n- **에이전트와 배치 잡 모두에 동일한 프로토콜**: 같은 JSON-RPC 2.0 인터페이스가 MCP 호환 AI 어시스턴트 안에서도, 순수 Python CI 스크립트에서도 그대로 동작합니다.\n- **무거운 로컬 미디어 바이너리 불필요**: 가벼운 서버리스 함수나 컨테이너는 outbound HTTPS만 있으면 됩니다.\n- **예측 가능한 구조화 출력**: 다운스트림 생성·검수 파이프라인이 자유 형식 텍스트가 아니라 검증된 JSON 필드를 소비합니다.\n\n서비스 개요는 promptvv 사이트에서, API/MCP 통합 세부사항은 개발자 문서에서 확인할 수 있습니다.\n\n## 전처리 노트: VFR → CFR 정규화\n\n업로드 전에 로컬에서 클립을 전처리한다면—특히 휴대폰 화면 녹화나 메신저 앱에서 내보낸 영상이라면—가변 프레임레이트(VFR)를 주의해야 합니다. VFR은 ffmpeg의 키프레임 추출 타임스탬프와 실제 발화 구간을 서로 어긋나게 만듭니다.\n\n샷 감지나 타임스탬프 정렬 전에 고정 프레임레이트(CFR)로 정규화해야 합니다.\n\n```\nffmpeg -y -hide_banner -i input_vfr.mp4 \\\n-vsync cfr -r 30 \\\n-c:v libx264 -preset fast -crf 22 \\\n-c:a aac -b:a 128k \\\noutput_cfr.mp4\n```\n\n이렇게 하면 샷 타임라인의 `start_sec`과 `end_sec`이 추출된 키프레임, 그리고 실제 발화 구간과 정확히 맞아떨어지게 됩니다.\n\n## 4계층 구조화 JSON 출력 스키마\n\n중간 표현을 표준화하면 영상 이해 단계와 다운스트림 영상 생성기를 분리할 수 있습니다.\n\n```json\n{\n\"events\": [\n\"Subject opens the package on a sunlit desk\",\n\"Close-up demonstration of the core feature\",\n\"Subject delivers the closing takeaway toward camera\"\n],\n\"assets\": {\n\"characters\": [\"Creator wearing a neutral linen shirt, warm natural lighting\"],\n\"scenes\": [\"Minimal wooden desk next to a bright window, soft depth of field\"],\n\"props\": [\"Product unit in matte finish, small ceramic mug in background\"]\n},\n\"shots\": [\n{\n\"shot_id\": 1,\n\"start_sec\": 0.0,\n\"end_sec\": 3.4,\n\"shot_size\": \"medium close-up\",\n\"camera_move\": \"slow push-in\",\n\"action\": \"Subject places the item centered on the desk and looks up\",\n\"dialogue\": \"Here is the detail most people miss on day one.\"\n}\n],\n\"segments\": [\n{\n\"segment_id\": 1,\n\"target_duration_sec\": 15,\n\"prompt\": \"Ready-to-paste segment prompt combining assets, shots, camera moves, and timing\"\n}\n]\n}\n```\n\n`events`(전체 이야기 흐름), `assets`(인물·장면·소품), `shots`(카메라·연기·대사), `segments`(생성기 단위 청크)를 분리해 관리하면, 샷 전환 사이에서 캐릭터나 장면이 흐트러지는 문제를 막을 수 있고, 긴 클립도 생성기가 다루기 좋은 크기로 깔끔하게 쪼갤 수 있습니다.\n\n## Remote HTTP MCP용 최소 Python 클라이언트\n\n아래는 Python 3.11+의 `urllib.request`만 사용하는 의존성 없는 클라이언트입니다. `https://promptvv.com/api/mcp`에 JSON-RPC 2.0 요청을 보내며, 작업 제출 시 idempotency key를 붙이고 제한된 지수 백오프로 비동기 폴링을 수행합니다.\n\n```python\n#!/usr/bin/env python3\n\"\"\"Minimal JSON-RPC 2.0 client for Remote HTTP MCP video-to-prompt pipelines.\"\"\"\nfrom __future__ import annotations\nimport json\nimport os\nimport time\nimport urllib.error\nimport urllib.request\nimport uuid\nfrom typing import Any\nDEFAULT_MCP_ENDPOINT = \"https://promptvv.com/api/mcp\"\nclass RemoteMCPClient:\ndef __init__(self, api_key: str, endpoint: str = DEFAULT_MCP_ENDPOINT, timeout: int = 30) -> None:\nself.endpoint = endpoint.rstrip(\"/\")\nself.api_key = api_key\nself.timeout = timeout\ndef call_tool(\nself,\nname: str,\narguments: dict[str, Any],\nrequest_id: str | None = None,\n) -> dict[str, Any]:\npayload = {\n\"jsonrpc\": \"2.0\",\n\"id\": request_id or str(uuid.uuid4()),\n\"method\": \"tools/call\",\n\"params\": {\"name\": name, \"arguments\": arguments},\n}\nreq = urllib.request.Request(\nself.endpoint,\ndata=json.dumps(payload).encode(\"utf-8\"),\nheaders={\n\"Content-Type\": \"application/json\",\n\"Accept\": \"application/json\",\n\"Authorization\": f\"Bearer {self.api_key}\",\n},\nmethod=\"POST\",\n)\ntry:\nwith urllib.request.urlopen(req, timeout=self.timeout) as resp:\nbody = json.loads(resp.read().decode(\"utf-8\"))\nexcept urllib.error.HTTPError as exc:\ndetail = exc.read().decode(\"utf-8\", errors=\"replace\")\nraise RuntimeError(f\"MCP HTTP {exc.code}: {detail}\") from exc\nif \"error\" in body:\nraise RuntimeError(f\"MCP RPC error: {body['error']}\")\nreturn body[\"result\"]\ndef list_tools(self) -> dict[str, Any]:\npayload = {\"jsonrpc\": \"2.0\", \"id\": \"list-1\", \"method\": \"tools/list\", \"params\": {}}\nreq = urllib.request.Request(\nself.endpoint,\ndata=json.dumps(payload).encode(\"utf-8\"),\nheaders={\n\"Content-Type\": \"application/json\",\n\"Accept\": \"application/json\",\n\"Authorization\": f\"Bearer {self.api_key}\",\n},\nmethod=\"POST\",\n)\nwith urllib.request.urlopen(req, timeout=self.timeout) as resp:\nreturn json.loads(resp.read().decode(\"utf-8\"))\ndef submit_and_poll(self, video_url: str, max_wait_sec: int = 300) -> dict[str, Any]:\nidempotency_key = str(uuid.uuid4())\nsubmitted = self.call_tool(\n\"submit_video_analysis\",\n{\"source_url\": video_url, \"idempotency_key\": idempotency_key},\nrequest_id=idempotency_key,\n)\njob_id = submitted[\"job_id\"]\ndeadline = time.monotonic() + max_wait_sec\ndelay = 2.0\nwhile time.monotonic() < deadline:\nstatus = self.call_tool(\"get_analysis_status\", {\"job_id\": job_id})\nstate = status.get(\"status\")\nif state == \"completed\":\nreturn status[\"result\"]\nif state == \"failed\":\nraise RuntimeError(f\"Job {job_id} failed: {status.get('error')}\")\ntime.sleep(delay)\ndelay = min(delay * 1.5, 15.0)\nraise TimeoutError(f\"Job {job_id} timed out after {max_wait_sec}s\")\nif __name__ == \"__main__\":\napi_key = os.environ[\"PROMPTVV_API_KEY\"]\nclient = RemoteMCPClient(api_key=api_key)\nprint(json.dumps(client.list_tools(), ensure_ascii=False, indent=2))\n```\n\n### 엔지니어링 모범 사례\n\n- 자동화 스텝에 도구 이름을 하드코딩하기 전에, 먼저 `tools/list`를 호출해 정확히 어떤 도구와 인자 스키마가 제공되는지 확인해야 합니다.\n- 네트워크 재시도로 인해 중복 작업이 생기지 않도록, 각 `idempotency_key`를 원본 에셋 ID와 함께 저장해둬야 합니다.\n- 결과를 다운스트림으로 넘기기 전에, 반환된 4계층 JSON을 검증해야 합니다. `shots`가 비어있지 않은지, `start_sec < end_sec`이 단조증가하는지, `segments`가 목표 길이 제한 안에 들어오는지 등을 확인합니다.\n\n## 실무에서 지켜야 할 현실적인 한계\n\n영상-프롬프트 워크플로우를 프로덕션에 투입하기 전에, 다음 세 가지 현실적인 경계를 명심해야 합니다.\n\n- **픽셀 단위로 동일한 복제가 아님**: 리버스 엔지니어링은 샷 구조, 카메라 언어, 페이싱, 서사적 비트를 학습과 창작적 응용을 위해 추출하는 것이지, 다운스트림 생성기에서 프레임 단위로 완전히 동일한 복제본이 나온다는 보장은 아닙니다.\n- **비공개 또는 로그인 필요 링크**: 원격으로 가져올 수 있는 것은 공개적으로 접근 가능한 공유 URL뿐입니다. 비공개, 보호된, 혹은 인증이 필요한 영상은 로컬에서 다운로드한 뒤 파일로 업로드해야 합니다.\n- **긴 영상**: 아주 긴 녹화본은 배치 분석 전에 장면이나 챕터 단위로 분할해야, 샷 단위 디테일이 선명하고 예측 가능하게 유지됩니다.\n\n## 정리\n\n표준화된 4계층 JSON 스키마(`events`, `assets`, `shots`, `segments`)와 가벼운 JSON-RPC 2.0 기반 Remote HTTP MCP 클라이언트를 결합하면, 그때그때 수작업으로 처리하던 클립 분해 작업을 재현 가능한 파이프라인으로 전환할 수 있습니다.\n\n- 로컬 FFmpeg/ASR 글루 코드를 팀원 각자 유지보수하는 대신, 단일 HTTP 엔드포인트로 영상 분석을 노출하면 에이전트와 배치 스크립트 양쪽에서 동일한 인터페이스를 쓸 수 있습니다.\n- VFR 클립은 반드시 CFR로 정규화한 뒤 샷 감지·타임스탬프 정렬을 수행해야 타이밍 어긋남을 막을 수 있습니다.\n- `events/assets/shots/segments`로 분리된 구조화 출력은 캐릭터·장면 드리프트를 방지하고, 긴 영상을 생성기 단위로 깔끔하게 쪼갤 수 있게 해줍니다.\n- 실제 도입 전에는 `tools/list`로 스키마를 먼저 확인하고, idempotency key 저장과 출력 검증 로직을 반드시 넣어야 합니다.\n- 픽셀 단위 완전 복제 불가, 비공개 링크 미지원, 장시간 영상의 사전 분할 필요성 등 서비스의 현실적 한계도 함께 고려해야 합니다.",
+          "url": "https://dev.to/jiaoshuo1997/building-automated-video-to-prompt-pipelines-with-remote-http-mcp-40ia",
+          "sourceName": "DEV Community",
+          "contentType": "article",
+          "labels": [
+            "ai",
+            "frontend"
+          ],
+          "relevance": 65,
+          "topicId": "ai-llm-applications",
+          "isTopicPrimary": false,
+          "relatedCount": 3,
+          "slug": "building-automated-video-to-prompt-pipelines-with-remote-http-mcp",
+          "fullContent": "When automating AI video workflows—creative teardown, e-commerce clip analysis, or storyboard planning—the fragile piece is rarely the downstream video generator itself. The real engineering bottleneck is converting a reference clip into a consistent, machine-readable prompt structure without maintaining brittle local FFmpeg and transcription glue code across every teammate's laptop.\nIn this guide, we'll build an automated video-to-prompt pipeline using a Remote HTTP MCP (Model Context Protocol) endpoint over JSON-RPC 2.0, referencing the production endpoint at https://promptvv.com/api/mcp. We'll cover VFR→CFR preprocessing notes, the 4-layer structured JSON output schema, a zero-dependency Python client with async polling and idempotent retries, and honest practical limits.\n1. Why Use Remote HTTP MCP for Video-to-Prompt Workflows?\nLocal pipelines quickly accumulate operational overhead: system ffmpeg versions drift across OSes, mobile clips carry variable frame rates (VFR), ASR timestamps slip across shot cuts, and prompt formatting diverges between scripts and agent sessions.\nExposing video analysis through a Remote HTTP MCP endpoint (https://promptvv.com/api/mcp) solves these issues cleanly:\nOne protocol for agents and batch jobs: the same JSON-RPC 2.0 interface works inside MCP-compatible AI assistants and plain Python CI scripts.\nNo heavy local media binaries: lightweight serverless functions and containers only need outbound HTTPS.\nPredictable structured output: downstream generation or review pipelines consume validated JSON fields instead of free-form prose.\nYou can inspect the service overview on promptvv and full API / MCP integration details in the developer documentation.\n2. Preprocessing Note: VFR → CFR Normalization\nIf you also preprocess local clips before uploading—especially phone screen recordings or messaging-app exports—watch out for Variable Frame Rate (VFR). VFR causes ffmpeg keyframe extraction timestamps and spoken dialogue windows to drift out of sync.\nNormalize to a Constant Frame Rate (CFR) before scene detection or timestamp alignment:\nffmpeg -y -hide_banner -i input_vfr.mp4 \\\n-vsync cfr -r 30 \\\n-c:v libx264 -preset fast -crf 22 \\\n-c:a aac -b:a 128k \\\noutput_cfr.mp4\nThis guarantees that start_sec and end_sec in your shot timeline align accurately with both extracted keyframes and spoken dialogue segments.\n3. The 4-Layer Structured JSON Output Schema\nStandardizing the intermediate representation decouples video understanding from whichever downstream video generator you target:\n{\n\"events\": [\n\"Subject opens the package on a sunlit desk\",\n\"Close-up demonstration of the core feature\",\n\"Subject delivers the closing takeaway toward camera\"\n],\n\"assets\": {\n\"characters\": [\"Creator wearing a neutral linen shirt, warm natural lighting\"],\n\"scenes\": [\"Minimal wooden desk next to a bright window, soft depth of field\"],\n\"props\": [\"Product unit in matte finish, small ceramic mug in background\"]\n},\n\"shots\": [\n{\n\"shot_id\": 1,\n\"start_sec\": 0.0,\n\"end_sec\": 3.4,\n\"shot_size\": \"medium close-up\",\n\"camera_move\": \"slow push-in\",\n\"action\": \"Subject places the item centered on the desk and looks up\",\n\"dialogue\": \"Here is the detail most people miss on day one.\"\n}\n],\n\"segments\": [\n{\n\"segment_id\": 1,\n\"target_duration_sec\": 15,\n\"prompt\": \"Ready-to-paste segment prompt combining assets, shots, camera moves, and timing\"\n}\n]\n}\nSeparating events, assets, shots (camera, action, dialogue), and segments prevents character/scene drift across shot cuts and cleanly breaks longer clips into generator-sized chunks.\n4. Minimal Python Client for Remote HTTP MCP\nBelow is a zero-dependency Python 3.11+ client using urllib.request that speaks JSON-RPC 2.0 to https://promptvv.com/api/mcp. It attaches an idempotency key to job submissions and polls asynchronously with bounded exponential backoff:\n#!/usr/bin/env python3\n\"\"\"Minimal JSON-RPC 2.0 client for Remote HTTP MCP video-to-prompt pipelines.\"\"\"\nfrom __future__ import annotations\nimport json\nimport os\nimport time\nimport urllib.error\nimport urllib.request\nimport uuid\nfrom typing import Any\nDEFAULT_MCP_ENDPOINT = \"https://promptvv.com/api/mcp\"\nclass RemoteMCPClient:\ndef __init__(self, api_key: str, endpoint: str = DEFAULT_MCP_ENDPOINT, timeout: int = 30) -> None:\nself.endpoint = endpoint.rstrip(\"/\")\nself.api_key = api_key\nself.timeout = timeout\ndef call_tool(\nself,\nname: str,\narguments: dict[str, Any],\nrequest_id: str | None = None,\n) -> dict[str, Any]:\npayload = {\n\"jsonrpc\": \"2.0\",\n\"id\": request_id or str(uuid.uuid4()),\n\"method\": \"tools/call\",\n\"params\": {\"name\": name, \"arguments\": arguments},\n}\nreq = urllib.request.Request(\nself.endpoint,\ndata=json.dumps(payload).encode(\"utf-8\"),\nheaders={\n\"Content-Type\": \"application/json\",\n\"Accept\": \"application/json\",\n\"Authorization\": f\"Bearer {self.api_key}\",\n},\nmethod=\"POST\",\n)\ntry:\nwith urllib.request.urlopen(req, timeout=self.timeout) as resp:\nbody = json.loads(resp.read().decode(\"utf-8\"))\nexcept urllib.error.HTTPError as exc:\ndetail = exc.read().decode(\"utf-8\", errors=\"replace\")\nraise RuntimeError(f\"MCP HTTP {exc.code}: {detail}\") from exc\nif \"error\" in body:\nraise RuntimeError(f\"MCP RPC error: {body['error']}\")\nreturn body[\"result\"]\ndef list_tools(self) -> dict[str, Any]:\npayload = {\"jsonrpc\": \"2.0\", \"id\": \"list-1\", \"method\": \"tools/list\", \"params\": {}}\nreq = urllib.request.Request(\nself.endpoint,\ndata=json.dumps(payload).encode(\"utf-8\"),\nheaders={\n\"Content-Type\": \"application/json\",\n\"Accept\": \"application/json\",\n\"Authorization\": f\"Bearer {self.api_key}\",\n},\nmethod=\"POST\",\n)\nwith urllib.request.urlopen(req, timeout=self.timeout) as resp:\nreturn json.loads(resp.read().decode(\"utf-8\"))\ndef submit_and_poll(self, video_url: str, max_wait_sec: int = 300) -> dict[str, Any]:\nidempotency_key = str(uuid.uuid4())\nsubmitted = self.call_tool(\n\"submit_video_analysis\",\n{\"source_url\": video_url, \"idempotency_key\": idempotency_key},\nrequest_id=idempotency_key,\n)\njob_id = submitted[\"job_id\"]\ndeadline = time.monotonic() + max_wait_sec\ndelay = 2.0\nwhile time.monotonic() < deadline:\nstatus = self.call_tool(\"get_analysis_status\", {\"job_id\": job_id})\nstate = status.get(\"status\")\nif state == \"completed\":\nreturn status[\"result\"]\nif state == \"failed\":\nraise RuntimeError(f\"Job {job_id} failed: {status.get('error')}\")\ntime.sleep(delay)\ndelay = min(delay * 1.5, 15.0)\nraise TimeoutError(f\"Job {job_id} timed out after {max_wait_sec}s\")\nif __name__ == \"__main__\":\napi_key = os.environ[\"PROMPTVV_API_KEY\"]\nclient = RemoteMCPClient(api_key=api_key)\nprint(json.dumps(client.list_tools(), ensure_ascii=False, indent=2))\nEngineering Best Practices\nCall tools/list first to discover the exact published tool names and argument schemas before hardcoding automation steps.\nPersist each idempotency_key alongside your source asset ID so network retries never create duplicate jobs.\nValidate the returned 4-layer JSON (non-empty shots, monotonic start_sec < end_sec, segments within target duration limits) before forwarding results downstream.\n5. Honest Practical Limits\nBefore putting any video-to-prompt workflow into production, keep three realistic boundaries in mind:\nNot pixel-identical cloning: Reverse-engineering extracts shot structure, camera language, pacing, and narrative beats for study and creative adaptation—it cannot guarantee frame-by-frame pixel-identical clones from downstream generators.\nPrivate or login-gated links: Only publicly accessible share URLs can be fetched remotely. Private, protected, or authenticated videos should be downloaded locally and uploaded as files.\nLong-form videos: Very long recordings should be split into scene or chapter segments before batch analysis so shot-level detail stays sharp and predictable.\nSummary\nPairing a standardized 4-layer JSON schema (events, assets, shots, segments) with a lightweight JSON-RPC 2.0 Remote HTTP MCP client turns ad-hoc clip teardown into a reproducible pipeline. To explore the endpoint directly or review integration guides, visit promptvv and the developer documentation.",
+          "category": "tech",
+          "publishedAt": "2026-12-14T10:23:59.000Z",
+          "language": "en"
+        },
+        {
+          "title": "Show GN: ocr-rs – Rust로 만든 로컬 AI OCR, 수식·표·차트 인식 및 MCP 지원",
+          "titleKo": "ocr-rs - Rust로 만든 로컬 AI OCR, 수식·표·차트 인식 및 MCP 지원",
+          "summary": "Rust와 GPUI 기반의 독립 실행형 Windows 데스크톱 OCR 앱으로, PaddleOCR 모델을 사용하여 이미지와 PDF를 Markdown, HTML, 검색 가능한 PDF 등으로 변환하며 한국어 포함 다국어 및 수식 LaTeX 변환을 지원합니다.",
+          "keyPoints": [
+            "PaddleOCR-VL 1.8 기반 문서 인식 및 PP-DocLayoutV4를 통한 레이아웃 분석",
+            "한국어, 일본어 세로쓰기 등 다국어 지원 및 수식을 LaTeX로, 표를 구조화된 형식으로 변환",
+            "외부 의존성 없이 로컬에서 독립적으로 실행되는 데스크톱 애플리케이션"
+          ],
+          "whyItMatters": "Python 환경 설정이나 추론 서버 구성 없이 고급 OCR 기능을 로컬에서 직접 사용할 수 있어 개발자의 문서 처리 작업을 간편하게 만듭니다.",
+          "url": "https://news.hada.io/topic?id=38968&utm_source=geeknews&utm_medium=rss&utm_campaign=news",
+          "sourceName": "GeekNews",
+          "contentType": "article",
+          "labels": [
+            "ai",
+            "frontend"
+          ],
+          "relevance": 58,
+          "topicId": "ai-llm-applications",
+          "isTopicPrimary": false,
+          "relatedCount": 3,
+          "slug": "show-gn-ocr-rs-rust로-만든-로컬-ai-ocr-수식표차트-인식-및-mcp-지원",
+          "category": "tech",
+          "publishedAt": "2026-12-14T04:28:12.000Z",
+          "language": "ko"
+        },
+        {
+          "title": "KeygraphHQ/shannon (TypeScript)",
+          "titleKo": "KeygraphHQ/shannon (TypeScript) - 웹 애플리케이션 AI 펜테스터",
+          "summary": "Shannon은 웹 애플리케이션과 API의 보안 취약점을 찾기 위한 AI 펜테스터로, 소스 코드를 분석하여 공격 벡터를 식별하고 실제 익스플로잇을 실행하여 프로덕션 배포 전에 취약점을 입증합니다.",
+          "keyPoints": [
+            "소스 코드 자동 분석을 통한 보안 취약점 식별",
+            "실제 익스플로잇 실행으로 발견된 취약점 검증",
+            "프로덕션 배포 전 보안 위험 조기 발견"
+          ],
+          "whyItMatters": "개발자가 배포 전 애플리케이션의 보안 취약점을 자동으로 감지하고 검증할 수 있어 보안 위험을 사전에 방지할 수 있습니다.",
+          "url": "https://github.com/KeygraphHQ/shannon",
+          "sourceName": "GitHub Trending",
+          "engagement": 53743,
+          "contentType": "repo",
+          "labels": [
+            "frontend",
+            "typescript"
+          ],
+          "relevance": 65,
+          "isTopicPrimary": true,
+          "slug": "keygraphhqshannon-typescript",
+          "category": "tech",
+          "publishedAt": "2026-12-14T10:30:49.671Z",
+          "language": "en",
+          "tags": [
+            "github",
+            "TypeScript"
+          ]
+        },
+        {
+          "title": "실사 느낌 광고 영상 제작을 위한 harness MCP 기반 프롬프팅",
+          "titleKo": "실사 느낌 광고 영상 제작을 위한 harness MCP 기반 프롬프팅",
+          "summary": "네이버의 10회째 NAVER Engineering Day에서 발표된 세션으로, 실사에 가까운 AI 인물을 생성하고 이를 활용해 긴 광고 영상을 만드는 프롬프트 작성법을 다룹니다. harness MCP 기반 프롬프팅이 핵심 주제이며, 네이버 TV 서비스 종료로 현재는 네이버 D2 클립 채널(@devrel_d2)을 통해 영상으로 공개되고 있습니다. 구체적인 프롬프트 작성 노하우는 영상 콘텐츠를 통해 확인할 수 있습니다.",
+          "keyPoints": [
+            "NAVER Engineering Day는 2016년부터 시작된 네이버의 대표 사내 개발자 행사로, 매회 평균 100개 이상의 세션이 발표됩니다.",
+            "이번 공개 세션은 실사 느낌의 AI 인물 생성과 긴 영상 제작을 위한 프롬프트 작성법, harness MCP 활용법을 다룹니다.",
+            "네이버 TV 서비스 종료에 따라 관련 세션 영상은 네이버 D2 클립 채널(@devrel_d2)로 이전되어 공개됩니다.",
+            "세부 프롬프트 작성 기법과 실습 내용은 텍스트가 아닌 영상 형태로 제공됩니다."
+          ],
+          "whyItMatters": "AI 생성 영상·이미지 콘텐츠 제작이 프론트엔드 및 프로덕트 개발 영역과도 맞닿아가는 상황에서, 실무에서 검증된 프롬프트 작성 노하우는 AI 기반 콘텐츠 제작 워크플로를 설계하려는 개발자에게 실질적인 참고가 됩니다.",
+          "article": "실사에 가까운 AI 인물을 만들고, 이를 활용해 긴 영상을 제작하는 프롬프트 작성법을 다룬 네이버 사내 기술 공유 세션이 공개되었습니다. 이 글에서는 해당 세션이 발표된 배경과 공개 경로를 정리합니다.\n\n## NAVER Engineering Day란\n\nNAVER Engineering Day는 네이버 사내 개발자들이 실무 기술 개발 경험과 새로운 기술·플랫폼 도입 노하우를 서로 공유하는 대표적인 사내 개발자 행사입니다. 2016년부터 시작되어 올해로 10회째를 맞았으며, 매회 평균 100개 이상의 세션이 발표될 정도로 규모가 큰 행사로 자리 잡았습니다.\n\n이번에 공개된 세션은 이 행사의 10번째 회차에서 발표된 내용 중 하나로, 실사 느낌의 AI 인물을 생성하고 이를 기반으로 긴 광고 영상을 만드는 데 필요한 프롬프트 작성 노하우를 다룹니다. harness MCP를 활용한 프롬프팅 방식이 핵심 주제로, AI 생성 영상의 완성도와 일관성을 높이기 위한 실무 경험이 담긴 것으로 소개되고 있습니다.\n\n## 영상으로 공개된 세션\n\n이번 세션은 텍스트 아티클이 아니라 영상 형태로 공개되었습니다. 네이버는 기존에 네이버 TV를 통해 사내 기술 세션 영상을 배포해왔는데, 네이버 TV 서비스 종료에 따라 이제는 네이버 D2의 클립 채널(@devrel_d2)을 통해 관련 영상들을 확인할 수 있습니다. 실사 느낌의 AI 인물 생성과 긴 영상 제작을 위한 구체적인 프롬프트 작성 방법, harness MCP 활용 과정 등 실질적인 노하우는 이 영상을 통해 직접 확인하는 것이 좋습니다.\n\n## 정리\n\n- 네이버는 2016년부터 이어온 NAVER Engineering Day를 통해 매회 100개 이상의 사내 기술 세션을 공유해오고 있으며, 올해 10회째를 맞았습니다.\n- 이번에 공개된 세션은 실사에 가까운 AI 인물을 생성하고, 이를 활용해 긴 광고 영상을 제작하는 데 필요한 프롬프트 작성법과 harness MCP 기반 프롬프팅 노하우를 다룹니다.\n- 세션 영상은 네이버 TV 서비스 종료에 따라 네이버 D2의 클립 채널(@devrel_d2)로 이전되어 공개되고 있으므로, 실제 프롬프트 작성 디테일이 궁금한 프론트엔드·AI 콘텐츠 제작 관련 개발자라면 해당 채널에서 영상을 확인해보는 것을 추천합니다.",
+          "url": "https://d2.naver.com/helloworld/3951194",
+          "sourceName": "Naver D2",
+          "contentType": "article",
+          "labels": [
+            "frontend",
+            "ai"
+          ],
+          "relevance": 68,
+          "topicId": "ai-llm-applications",
+          "isTopicPrimary": true,
+          "relatedCount": 3,
+          "slug": "실사-느낌-광고-영상-제작을-위한-harness-mcp-기반-프롬프팅",
+          "fullContent": "네이버 사내 기술 교류 행사인 NAVER Engineering Day 10th 에서 발표되었던 세션을 공개합니다.\n실사에 가까운 ai 인물을 만들고 이를 이용해서 긴 영상을 만드는데 필요한 프롬프트 작성 방법을 공유합니다.\nNAVER에서는 사내 개발 경험과 기술 트렌드를 교류를 할 수 있는 프로그램이 많이 있습니다. 그중 이제는 매회 평균 100개 이상의 발표가 이루어지는 NAVER Engineering Day를 빼놓을 수 없는데요.\n2016년부터 시작된 ENGINEERING DAY는 실무에서의 기술 개발 경험과 새로운 기술과 플랫폼 도입 시 유용하게 활용될 수 있는 팁 등을 공유하며 서로 배우고 성장하는 네이버의 대표적인 사내 개발자 행사입니다.(관련 포스팅 보기)\n올해 진행된 NAVER Engineering Day의 일부 세션을 공개합니다.\n네이버 TV 서비스 종료로 인해 기존 네이버 TV 채널을 클립(@devrel_d2)으로 이동하였습니다.\nCopyright © NAVER Corp. All Rights Reserved.",
+          "category": "tech",
+          "publishedAt": "2026-12-14T04:33:37.000Z",
+          "language": "ko"
+        }
+      ]
+    },
+    {
+      "category": "insight",
+      "items": [
+        {
+          "title": "This Week In React 309",
+          "titleKo": "This Week In React 309",
+          "summary": "React 및 관련 웹 개발 생태계의 주간 뉴스를 다루는 뉴스레터로, Motion, shadcn, Laravel, Web Components, Hook Form 등 프론트엔드 라이브러리와 React Native 0.89, TypeScript, Hono, ESLint 등 개발 도구의 소식을 포함합니다.",
+          "keyPoints": [
+            "React, React Native, TypeScript 등 주요 프론트엔드 생태계 소식 종합",
+            "Motion, shadcn/ui, Hook Form 등 인기 라이브러리의 업데이트 정보 제공",
+            "웹 표준(Web Components), TC39, ESLint 등 언어 및 도구 관련 소식 포함"
+          ],
+          "whyItMatters": "React 생태계의 최신 트렌드와 중요 업데이트를 한눈에 파악할 수 있어 개발자의 기술 스택 유지에 필수적입니다.",
+          "url": "https://substack.thisweekinreact.com/p/this-week-in-react-309",
+          "sourceName": "This Week In React",
+          "contentType": "article",
+          "labels": [
+            "frontend"
+          ],
+          "relevance": 75,
+          "isTopicPrimary": true,
+          "slug": "this-week-in-react-309",
+          "category": "insight",
+          "publishedAt": "2026-12-12T09:07:29.000Z",
+          "language": "en"
+        }
+      ]
+    },
+    {
+      "category": "video",
+      "items": [
+        {
+          "title": "How to Do Mobile Auth &amp; RBAC Safely with Payload",
+          "titleKo": "Payload로 모바일 인증과 RBAC를 안전하게 구현하는 법",
+          "summary": "모바일 앱에서 토큰을 영구적으로 유지하는 것은 끝나지 않는 보안 유출로 이어질 수 있습니다. 토큰은 local storage가 아닌 iOS Keychain과 Android Keystore 같은 네이티브 보안 저장소에 저장해야 하며, 서버에서 세션을 추적·철회하고 refresh 토큰 재사용을 탐지할 수 있어야 합니다. 이런 구조를 갖추면 모바일 요청도 Payload의 req.user 기반 RBAC를 웹과 동일하게 활용할 수 있습니다.",
+          "keyPoints": [
+            "만료되지 않는 토큰은 영구적인 보안 유출 위험이 된다",
+            "토큰은 local storage가 아닌 iOS Keychain, Android Keystore에 저장해야 한다",
+            "서버에서 세션을 철회할 수 있어야 분실된 기기를 즉시 로그아웃시킬 수 있다",
+            "이미 사용된 refresh 토큰의 재사용을 탐지해 세션 전체를 강제 종료해야 한다",
+            "이 구조를 갖추면 모바일 요청도 Payload의 req.user 기반 RBAC를 웹과 동일하게 재사용할 수 있다"
+          ],
+          "whyItMatters": "모바일 앱 백엔드로 Payload를 사용하는 개발자라면 토큰 저장과 세션 관리를 잘못 설계할 경우 심각한 보안 취약점이 생길 수 있어, 이 원칙들을 아는 것이 실무에서 매우 중요합니다.",
+          "article": "모바일 앱에서 인증 토큰을 어떻게 다루느냐는 웹과는 전혀 다른 문제입니다. Payload CMS를 모바일 백엔드로 쓸 때 토큰 저장과 세션 관리를 어떻게 설계해야 안전한지, 핵심 원칙을 짧게 정리해봅니다.\n\n## 만료되지 않는 토큰은 영원히 끝나지 않는 유출이다\n\n모바일 앱에서 가장 위험한 패턴 중 하나는 토큰을 절대 만료시키지 않는 것입니다. 휴대폰은 몇 달씩 로그인 상태를 유지하는 경우가 흔한데, 이때 토큰이 만료되지 않는다면 한 번 유출된 토큰은 영구적인 보안 구멍이 됩니다. \"만료되지 않는 토큰은 끝나지 않는 breach\"라는 표현이 이 문제를 정확히 짚어줍니다.\n\n## 토큰 저장 위치: 반드시 네이티브 보안 저장소에\n\n토큰을 안전하게 보관하려면 저장 위치가 중요합니다.\n\n- iOS에서는 **Keychain**\n- Android에서는 **Keystore**\n\n를 사용해야 하며, 웹 개발에서 흔히 쓰는 **local storage에는 절대 저장하면 안 됩니다**. local storage는 앱 내 다른 코드나 악성 스크립트에서 비교적 쉽게 접근할 수 있는 반면, Keychain과 Keystore는 OS 수준에서 암호화되고 접근이 제한된 네이티브 보안 저장소이기 때문입니다.\n\n## 분실된 폰은 서버에서 강제 로그아웃할 수 있어야 한다\n\n사용자가 휴대폰을 분실했을 때, 그 기기에 남아있는 세션을 서버 쪽에서 즉시 무효화할 수 있어야 합니다. 이를 위해서는 클라이언트에서 토큰 유효 기간만 믿고 있을 게 아니라, **서버에 세션 정보를 두고 언제든 해당 세션을 철회(revoke)할 수 있는 구조**가 필요합니다.\n\n## 도난당한 refresh 토큰의 재사용을 탐지해야 한다\n\nrefresh 토큰이 탈취된 뒤 공격자가 이미 사용된 이전 토큰을 다시 사용하려는 시도가 있다면, 이를 탐지할 수 있어야 합니다. 오래된(이미 소비된) refresh 토큰이 재사용되는 패턴이 감지되면, 단순히 해당 요청을 거부하는 것을 넘어 **그 세션 전체를 강제 종료**할 수 있어야 합니다. 이는 refresh 토큰 재사용 탐지가 토큰 탈취 공격에 대한 핵심 방어선이 된다는 의미입니다.\n\n## 결과적으로 얻는 것: 웹과 동일한 RBAC\n\n이렇게 토큰 저장, 세션 철회, 재사용 탐지를 제대로 구성하고 나면 가장 큰 이점은, 모바일에서 들어오는 모든 요청이 결국 Payload 입장에서는 **평범한 `req.user`가 채워진 일반 요청**으로 처리된다는 점입니다. 즉 서버 쪽 role-based access control(RBAC) 로직을 모바일과 웹에서 완전히 동일하게 재사용할 수 있게 됩니다. 별도의 모바일 전용 권한 체계를 새로 만들 필요 없이, 기존 Payload의 접근 제어 로직이 그대로 작동하는 것입니다.\n\n## 정리\n\n- 모바일 환경에서 만료되지 않는 토큰은 지속적인 보안 위험이므로 토큰에는 반드시 만료 시간을 둬야 합니다.\n- 토큰은 local storage가 아니라 iOS Keychain, Android Keystore 같은 네이티브 보안 저장소에 저장해야 합니다.\n- 서버에서 세션을 추적하고 철회할 수 있어야 분실된 기기를 즉시 로그아웃시킬 수 있습니다.\n- 이미 사용된 refresh 토큰이 재사용되는 것을 탐지해 세션 전체를 강제 종료할 수 있는 메커니즘이 필요합니다.\n- 이 구조를 제대로 갖추면 모바일 요청도 Payload의 `req.user` 기반 RBAC를 웹과 동일하게 그대로 활용할 수 있습니다.",
+          "url": "https://www.youtube.com/watch?v=xjMIXyT94Rw",
+          "sourceName": "Cosden Solutions",
+          "contentType": "video",
+          "labels": [
+            "frontend",
+            "backend"
+          ],
+          "relevance": 60,
+          "isTopicPrimary": true,
+          "slug": "how-to-do-mobile-auth-amp-rbac-safely-with-payload",
+          "fullContent": "Absolute on phones for months. A token that never expires is a breach that never ends. So tokens have to be stored safely. Specifically, keychain on iOS, keystore on Android, not in local storage. A lost phone has to be signed out. That needs sessions on the server that you can revoke. A stolen refresh token has to be detectable if an old one gets reused. We need to be able to kill the whole session. The big payoff you get is every request ends up as a normal payload request.user. So your access control, your role-based access control works for mobile exactly like it does in the web application.",
+          "category": "video",
+          "publishedAt": "2026-12-11T16:25:21+00:00",
+          "language": "en",
+          "tags": [
+            "youtube"
+          ]
+        }
+      ]
+    }
+  ]
+}
