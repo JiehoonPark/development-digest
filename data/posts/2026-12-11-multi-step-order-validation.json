@@ -1,0 +1,72 @@
+{
+  "slug": "2026-12-11-multi-step-order-validation",
+  "date": "2026-12-11",
+  "title": "수량은 맞는데 왜 주문이 안 될까 — 다단계 폼 검증",
+  "dek": "다음 단계로 갈 수 있다는 것과 주문을 접수할 수 있다는 것은 다른 판단입니다. 가상의 주문 폼을 돌려 보고, 브라우저와 서버가 공유할 Zod 규칙과 임시저장에만 필요한 규칙을 나눕니다.",
+  "tags": [
+    "폼 검증",
+    "Zod",
+    "프론트엔드"
+  ],
+  "readingMinutes": 16,
+  "cover": {
+    "src": "/covers/2026-12-11-multi-step-order-validation.jpg",
+    "alt": "safeParse 아래에 ‘수량은 맞는데 주문은 왜?’라고 적힌 표지",
+    "style": "typography"
+  },
+  "tldr": [
+    "브라우저는 현재 단계에서 고칠 입력을 바로 알려 주고, 서버는 브라우저를 거쳤는지와 무관하게 요청을 다시 검증합니다.[1]",
+    "Zod의 `safeParse()` 결과로 형식 오류를 처리하되, 현재 재고처럼 요청 시점의 상태가 필요한 판단은 서버에 남깁니다.[2][3]",
+    "같은 탭에서 새로고침만 견디면 되는 임시저장은 `sessionStorage`를 쓰고, 미완성 입력은 주문 요청과 별도로 다룹니다.[4]"
+  ],
+  "body": "## ‘다음’은 됐는데 ‘주문 확정’은 안 됩니다\n\n고객 주문 폼을 맡았다고 가정해 봅시다. 상품 수량을 비워 두면 첫 화면을 넘길 수 없습니다. 그런데 수량을 채워 확인 화면까지 가도, 지금 남은 재고보다 많이 주문하면 접수할 수 없습니다. 같은 수량 칸을 고치게 되더라도, 두 상황에서 고객에게 알려 줄 내용은 다릅니다.\n\n![빈 수량에서 상품 단계에 남은 화면과 수량 4개로 확인 단계에 도착했지만 재고 3개라 거절된 화면](/figures/form-validation-client-server.png \"그림 1 · 브라우저는 빈 수량에서 이동을 막고, 서버는 형식이 맞는 주문도 현재 재고에 따라 거절합니다.\")\n\n왼쪽에서는 다음을 눌러도 상품 화면에 남고, 입력 칸으로 초점이 돌아옵니다. 주문 요청은 나가지 않았습니다. 오른쪽에서는 수량 4개와 픽업을 고른 뒤 확인까지 갔고, 주문 확정을 누르자 서버가 재고 3개를 알려 줬습니다. 두 화면은 같은 예제를 크롬에서 실행해 캡처한 것입니다.\n\n이 주문 화면의 요구사항은 네 가지입니다.\n\n- 상품 → 수령 방식 → 확인 순서로 진행합니다. 다음 버튼은 현재 단계의 필수 입력만 확인합니다.\n- 이전으로 돌아가도 입력한 값은 유지합니다. 주문 요청은 확인 단계에서만 보냅니다.\n- 서버는 요청의 형식을 다시 확인한 뒤, 접수 시점의 재고가 충분할 때만 주문을 반영합니다.\n- 수령 방식을 정하지 않았어도 같은 탭에 임시저장할 수 있습니다. 주문 확정과는 다른 버튼입니다.\n\n이 글의 판단 기준은 **누가 그 규칙에 답할 수 있고, 언제 답해야 하는가**입니다. 숫자가 양의 정수인지는 브라우저도 판단할 수 있습니다. 그 수량을 지금 내줄 수 있는지는 서버가 판단합니다. 아직 입력하다 만 값이라면 주문 자격보다 화면을 다시 열었을 때 이어 쓸 수 있는지가 중요합니다.\n\n## 다음 버튼은 현재 단계의 입력만 봅니다\n\n주문 전체를 검사하는 스키마(schema)는 확정 요청의 데이터 모양을 정의합니다. 수량은 양의 정수여야 하고, 수령 방식은 픽업이나 배송이어야 합니다. Zod의 `pick`은 객체 스키마에서 지정한 필드만 골라 새 스키마를 만듭니다.[5] 같은 수량 규칙을 단계마다 새로 적는 대신, 주문 스키마에서 그 단계가 책임지는 필드만 뽑습니다.\n\n```js\n// order-schema.mjs\nimport { z } from 'zod/v3';\n\nconst Fulfillment = z.enum(['pickup', 'delivery']);\n\nexport const Order = z.object({\n  quantity: z.number().int().positive(),\n  fulfillment: Fulfillment,\n});\n\nexport const ItemsStep = Order.pick({ quantity: true });\nexport const FulfillmentStep = Order.pick({ fulfillment: true });\n```\n\n첫 화면에서는 숫자 입력 칸의 `valueAsNumber`로 수량을 읽습니다. `valueAsNumber`는 숫자로 읽을 수 없으면 `NaN`을 돌려줍니다.[6] Zod의 `safeParse()`는 파싱 결과를 성공과 실패로 나눠 돌려줍니다.[2] 아래는 폼의 제출 처리 중 상품 단계 부분입니다. 여기서 `quantity`는 입력 요소이고, `showFieldError`는 해당 칸의 오류와 초점을 갱신하는 데모 함수입니다.\n\n```js\nif (currentStep === 0) {\n  const result = ItemsStep.safeParse({ quantity: quantity.valueAsNumber });\n  if (!result.success) return showFieldError('quantity');\n}\n```\n\n수령 방식 단계에서도 같은 흐름으로 `FulfillmentStep`만 검사합니다. 크롬에서 수량을 비워 두고 다음을 누르면 상품에, 수량을 채운 뒤 수령 방식을 비워 두고 누르면 수령 방식에 남았습니다. 두 경우 모두 이 시점까지 주문 요청은 0건이었습니다.\n\n### 상품 화면인데 ‘수령 방식을 선택하세요’가 뜹니다\n\n첫 화면의 다음 버튼에 주문 전체 스키마를 붙이면 아직 보이지 않는 수령 방식까지 필수로 검사합니다. 이때 수령 방식을 주문 스키마에서 선택 사항으로 바꾸면 확정 요청의 규칙까지 약해집니다. 주문에는 필수로 두고, 문제가 난 버튼이 검사하는 범위를 좁힙니다. 코드 리뷰에서도 “이 필드는 주문에 필수인가?”와 “이 화면에서 필수인가?”를 나눠 물으면 어디를 고칠지 드러납니다.\n\n단계를 모두 통과한 뒤에는 브라우저도 전체 입력을 검사해 고칠 칸으로 돌려보냅니다. 다만 그 검사로 알 수 있는 건 **요청을 보낼 모양이 됐다**는 것까지입니다. 접수 여부는 이제 서버가 답해야 합니다.\n\n## 서버는 같은 형식 규칙을 다시 적용하고, 재고는 따로 봅니다\n\nMDN은 클라이언트 검증을 입력 오류에 빠르게 답하는 수단으로 설명하고, 서버에서도 별도로 검사해야 한다고 안내합니다.[1] 여기서 공유하는 것은 Zod로 표현한 주문의 형식이지, 브라우저에서 이미 통과했다는 결과가 아닙니다. 서버는 자체적으로 받은 JSON을 검사하고, 통과한 값만으로 재고를 비교합니다.\n\n```js\n// server.mjs — JSON을 읽은 뒤 실행하는 주문 처리 함수\nfunction placeOrder(raw) {\n  const parsed = Order.safeParse(raw);\n  if (!parsed.success) {\n    const fields = parsed.error.issues.map(issue => issue.path[0]).filter(Boolean);\n    return [422, { code: 'invalid_order', fields }];\n  }\n  const { quantity } = parsed.data;\n  if (quantity > stock) {\n    return [409, { code: 'insufficient_stock', available: stock }];\n  }\n  stock -= quantity;\n  return [201, { code: 'created' }];\n}\n```\n\n`stock`은 예제 서버의 메모리에 있는 가상 재고입니다. 예제에서 `422`는 JSON 문법은 맞지만 주문 입력을 처리할 수 없을 때, `409`는 요청이 현재 상태와 충돌할 때 선택했습니다.[7][3] 실제 프로젝트에서도 상태 코드만으로 오류 칸이나 다음 행동을 추측하게 하기보다, API가 합의한 오류 종류와 필요한 정보를 함께 보내는 편이 수정 경로를 만들기 쉽습니다.\n\n| 실행한 입력 | 실제 결과 | 화면에서 할 일 |\n| --- | --- | --- |\n| 브라우저에서 수량 4개·픽업 확정 | `409` · `insufficient_stock` · 재고 3개 | 확인 화면에 재고를 알리고, 이전으로 돌아가 수량을 바꿀 수 있게 둡니다. |\n| 이전 화면에서 수량을 2개로 낮춘 뒤 다시 확정 | `201` · `created` | 접수를 안내하고 이 탭의 임시저장을 지웁니다. |\n| 별도 HTTP 요청으로 수량에 숫자 대신 문자열 `\"2\"` 전송 | `422` · `invalid_order` · 문제 필드 `quantity` | 필드 오류가 돌아오면 해당 단계로 이동시킵니다. |\n\n### 새로고침 뒤에도 수량은 맞는데 접수가 거절됩니다\n\n수량이 양의 정수라는 사실은 새로고침 전후로 같아도, 그 사이에 재고는 달라질 수 있습니다. 화면에 받은 재고는 안내에 쓸 수 있지만 확정 판단에 재사용하지 않습니다. 이 예제의 메모리 차감은 흐름을 보이기 위한 것으로, 운영에서는 재고 확인과 주문 반영 사이에 다른 주문이 끼어들 수 있습니다. 둘을 따로 성공시키지 않도록 저장소에서 어떤 방식으로 묶을지 정하고, 동시 요청으로 확인해야 합니다.\n\n권한이나 결제 승인처럼 서버 데이터에 의존하는 규칙도 같은 기준으로 나눕니다. 양쪽에서 같은 입력만 보고 같은 답이 나오는 규칙은 공유할 후보입니다. 서버가 가진 현재 상태나 실행 권한을 알아야 판단할 수 있다면 공유 스키마 대신 서버의 접수 경로에 둡니다. 이 기준을 임시저장에 적용하면 왜 주문 스키마를 그대로 쓰지 않는지도 드러납니다.\n\n## 임시저장은 ‘주문 가능’이 아니라 ‘이어 쓸 수 있음’을 확인합니다\n\n![단계별로 검사하는 브라우저에서 주문 확정은 서버로, 임시저장은 같은 탭 저장소로 분기되는 그림](/figures/form-validation-order-flow.svg \"그림 2 · 주문 확정은 서버 검사를 거치지만 임시저장은 미완성 입력을 같은 탭에 남깁니다.\")\n\n고객이 수량만 적고 잠시 떠나려는데, 확정용 규칙으로 저장을 막으면 가장 필요한 순간에 임시저장을 쓸 수 없습니다. 그렇다고 검사를 생략하는 것은 아닙니다. 다시 열었을 때 화면에 넣을 수 있는 형태인지, 이 앱이 읽을 수 있는 저장 형식인지를 봅니다. 데모에서는 수량을 입력 칸에 넣을 문자열로, 수령 방식은 선택지 또는 빈 문자열로 저장합니다.\n\n```js\n// order-schema.mjs — 같은 파일에 있는 별도 계약\nexport const OrderDraft = z.object({\n  version: z.literal(1),\n  quantity: z.string(),\n  fulfillment: z.union([z.literal(''), Fulfillment]),\n});\n```\n\n이 저장소는 탭과 오리진(origin)으로 나뉘며, 같은 탭의 새로고침을 견딥니다. 탭을 닫고 돌아오거나 기기를 바꿔서 이어 쓰는 기능으로 안내하면 안 됩니다.[4] 저장할 때는 화면 값만 남기고, 복원할 때는 JSON을 읽고 초안 스키마로 검사합니다. 복원에 성공해도 확인 화면을 바로 열지 않고 상품 단계에서 시작합니다.\n\n```js\nfunction readDraft() {\n  try {\n    const raw = sessionStorage.getItem(DRAFT_KEY);\n    if (raw === null) return;\n    const parsed = OrderDraft.safeParse(JSON.parse(raw));\n    if (parsed.success) return parsed.data;\n  } catch {\n    // 손상된 값 또는 사용할 수 없는 저장소는 빈 폼으로 시작합니다.\n  }\n}\n```\n\n실제로 수량에 `4`를 적고 수령 방식을 비운 채 저장한 뒤, 같은 탭을 새로고침했습니다. 수량은 `4`로 돌아왔고, 수령 방식은 여전히 비어 있었으며, 화면은 상품 단계였습니다. 여기까지 주문 요청은 0건이었습니다. 지원하지 않는 저장 형식 버전을 넣고 새로고침한 경우에는 빈 화면에서 다시 시작했습니다.\n\n### 새로고침하니 ‘확인’ 화면부터 열리는데 입력이 덜 채워져 있습니다\n\n이전 화면 번호를 그대로 복원하면 입력이 바뀌었거나 일부만 저장된 경우에도 검사를 건너뛸 수 있습니다. 작은 폼에서는 화면 번호를 저장하지 않고 첫 단계부터 다시 보는 편이 단순합니다. 복원 위치까지 필요하다면 마지막 화면 번호보다 현재 입력으로 통과할 수 있는 단계부터 계산합니다.\n\n### 접수에 실패했는데 임시저장도 사라집니다\n\n전송 버튼을 눌렀다는 이유로 초안을 지우면, 재고 부족이나 연결 실패가 났을 때 고객이 다시 시작해야 합니다. 예제에서는 재고 부족 응답 뒤에도 화면 입력과 마지막 임시저장을 남기고, 서버가 접수를 응답한 뒤에만 초안을 제거했습니다. 연결 오류로 결과를 못 받았다면 접수 실패와 같은 뜻으로 표시하지 않습니다. 운영에서 재시도를 지원한다면 주문 상태 확인이나 중복 접수 방지도 서버와 별도로 설계할 일입니다.\n\n## 정리\n\n처음 화면의 빈 수량은 브라우저가 즉시 잡을 문제이고, 확인 화면의 재고 부족은 서버가 현재 상태로 답할 문제입니다. 수량만 입력한 초안은 둘과 달리 아직 주문할 의도가 확정되지 않은 상태입니다. 스키마를 어디까지 공유할지는 파일을 몇 개 만들지가 아니라 각 시점에 무엇을 보장해야 하는지로 정합니다.\n\n| 기준 | 단계별 클라이언트 검증 | 최종 서버 검증 | 임시저장·복원 |\n| --- | --- | --- | --- |\n| 답하는 질문 | 지금 이 화면을 넘길 수 있나? | 지금 이 요청으로 주문을 반영해도 되나? | 입력을 어디까지 이어 쓸 수 있나? |\n| 받아들이는 값 | 현재 화면을 마치는 데 필요한 값 | 주문 전체 필수 값과 서버가 확인한 현재 상태 | 빈 칸을 포함한 화면 입력 |\n| 얻는 것과 비용 | 즉시 고칠 수 있지만 접수를 보장하지 않음 | 최종 판단을 내리지만 실패 응답과 수정 경로가 필요함 | 입력 손실을 줄이지만 저장 범위와 형식 변경을 관리해야 함 |\n\n- 양쪽이 같은 데이터만 보고 답을 낼 수 있다면 **공유 Zod 스키마**를 고릅니다. 단계에 필요한 필드는 거기서 고르고, 최종 요청은 서버에서 다시 검사합니다.\n- 재고나 권한처럼 현재 서버 상태가 필요하다면 **서버 검증**을 고릅니다. 거절되면 화면에서 고칠 수 있는 정보만 돌려줍니다.\n- 같은 탭 새로고침만 견디면 된다면 **탭 단위 임시저장**을 고릅니다. 다른 기기에서 이어야 한다면 주문 확정과 별개로, 누가 얼마나 오래 읽을 수 있는지 정한 초안 저장 기능이 필요합니다.",
+  "actions": [
+    "주문 폼에서 다음 버튼과 확정 버튼의 검사 항목을 적고, 아직 보이지 않는 필드가 다음 버튼을 막는지 확인합니다.",
+    "서버 테스트에 형식이 틀린 요청과 형식은 맞지만 재고가 모자란 요청을 각각 추가하고, 실패 후 수량을 바꿔 다시 주문해 봅니다.",
+    "수령 방식을 비운 채 저장하고 새로고침한 뒤, 값이 복원되면서도 확정 요청은 나가지 않는지 확인합니다."
+  ],
+  "sources": [
+    {
+      "id": 1,
+      "title": "Client-side form validation",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Forms/Form_validation"
+    },
+    {
+      "id": 2,
+      "title": "Basic usage | Zod",
+      "publisher": "zod.dev",
+      "url": "https://zod.dev/basics"
+    },
+    {
+      "id": 3,
+      "title": "409 Conflict - HTTP | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/409"
+    },
+    {
+      "id": 4,
+      "title": "Window: sessionStorage property - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage"
+    },
+    {
+      "id": 5,
+      "title": "Zod 3 — schema methods and primitives",
+      "publisher": "Zod",
+      "url": "https://github.com/colinhacks/zod/blob/v3.25.76/packages/docs/content/packages/v3.mdx"
+    },
+    {
+      "id": 6,
+      "title": "HTMLInputElement: valueAsNumber property - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/valueAsNumber"
+    },
+    {
+      "id": 7,
+      "title": "422 Unprocessable Content - HTTP | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/422"
+    }
+  ]
+}
