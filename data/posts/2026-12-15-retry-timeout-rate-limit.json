@@ -1,0 +1,78 @@
+{
+  "slug": "2026-12-15-retry-timeout-rate-limit",
+  "date": "2026-12-15",
+  "title": "응답이 늦은 예약, 다시 보내도 한 건만 남기려면",
+  "dek": "타임아웃 직전에 서버가 예약을 저장했다면, 다시 누른 버튼은 예약을 하나 더 만들 수 있습니다. 같은 작업을 다시 보내는 방법과, 429가 왔을 때 기다리거나 멈추는 기준을 로컬 요청으로 확인합니다.",
+  "tags": [
+    "재시도",
+    "멱등성",
+    "rate limit"
+  ],
+  "readingMinutes": 20,
+  "cover": {
+    "src": "/covers/2026-12-15-retry-timeout-rate-limit.jpg",
+    "alt": "같은 예약을 다시 보내기 전에 확인하는 재시도 대기 코드가 표시된 커버",
+    "style": "code"
+  },
+  "tldr": [
+    "서버가 멱등성 키를 지원하면 응답을 못 받은 쓰기 요청도 같은 키와 같은 입력으로 다시 보낼 수 있습니다.[1]",
+    "지수 백오프에 지터를 더해 재시도 시각을 흩뜨리고, 시도 횟수와 전체 대기 시간은 따로 제한합니다.[2][3]",
+    "429의 Retry-After가 안내한 시간보다 일찍 보내지 않고, 토큰 버킷의 용량과 보충 속도는 서버에서 정합니다.[4][5][6]"
+  ],
+  "body": "## 예약 버튼이 멈췄을 때 화면에 무엇을 보여 줄까\n\n좌석 예약 화면을 맡았다고 가정해 봅시다. 사용자가 예약 버튼을 눌렀는데 로딩 표시만 돌다 사라집니다. 서버가 좌석을 잡기 전에 요청이 끊겼는지, 잡은 뒤 응답만 늦었는지 화면에서는 아직 알 수 없습니다. 그런 상태에서 곧바로 다시 누르면 두 번째 요청이 별개의 예약이 될 수 있습니다.[1][3]\n\n- 예약이 반영됐는지 모를 때는 ‘실패’가 아니라 ‘예약 결과를 확인하지 못했습니다’로 표시합니다.\n- 같은 예약을 다시 보내더라도 예약은 한 건만 남아야 합니다. 좌석 수를 바꿔 새로 요청하는 경우는 구분합니다.\n- 재시도를 하더라도 버튼을 누른 뒤 결과를 기다리는 시간에는 상한이 있어야 합니다. 화면을 떠나면 진행 중인 대기도 중단합니다.\n- 요청이 한꺼번에 몰리면 서버가 예약을 처리하기 전에 일부를 거절하고, 클라이언트에 다시 요청할 시점을 알려 줍니다.\n\n![응답 본문에서 시간 초과된 예약을 키 없이 재시도하면 두 건, 같은 키로 재시도하면 한 건이 남는 흐름](/figures/retry-timeout-reservation-flow.svg \"그림 1 · 같은 키로 다시 요청한 경우에만 처음 만든 예약 하나가 남았습니다\")\n\n그림은 Node.js 클라이언트와 같은 컴퓨터에서 띄운 HTTP 서버의 실행 결과입니다. 서버는 예약을 저장한 다음 헤더를 보내고, 첫 응답의 본문만 늦게 보냈습니다. 화면에서 기다리기를 그만두는 판단과 서버에서 예약이 반영됐는지는 별도로 확인해야 한다는 점이 이 글의 출발점입니다.\n\n## 기다리기를 끝내도 이미 저장한 예약은 남는다\n\n시도별 타임아웃은 요청 한 번의 대기에 상한을 두는 장치입니다. 전체 기한은 첫 시도, 재시도 사이의 대기, 마지막 응답까지 한 번의 버튼 클릭에 허용하는 시간입니다. 시도 횟수만 제한하면 사이사이의 대기가 길어질 수 있어, 예제에서는 횟수와 전체 기한을 함께 둡니다.[3]\n\n`fetch()`는 서버가 오류 상태를 보내도 그 상태만으로 거절되지 않습니다.[7] 상태를 직접 확인해야 하고, 헤더를 받아도 `json()`으로 본문을 읽는 일은 남아 있습니다.[7] 예제에서는 시도별 신호를 `AbortSignal.timeout()`으로 만들고 `AbortSignal.any()`에 전체 작업 신호와 함께 넘깁니다.[8] 타임아웃을 본문 읽기까지 이어 두면 헤더만 도착한 채 멈춘 응답도 정리할 수 있습니다.[8]\n\n키 지원이 없는 경로에서 같은 요청을 두 번 보내는 비교 코드입니다. `sendReservation()`은 성공했을 때 응답 본문까지 읽는 실습 함수입니다.\n\n```js\nawait assert.rejects(sendReservation(url, { signal: AbortSignal.timeout(120) }), { name: 'TimeoutError' });\nassert.equal(state.created, 1);\nassert.equal((await sendReservation(url)).data.id, 'R2');\nassert.equal(state.created, 2);\n```\n\n```text\n키 없이 재전송: 첫 응답 TimeoutError → R2 | 서버 반영 2\n같은 키로 재시도: 첫 응답 TimeoutError → R1 | 서버 반영 1\n같은 키로 좌석 수 변경: 409\n```\n\n멱등성 키(idempotency key)는 HTTP 전송 한 번이 아니라 버튼을 눌러 시작한 예약 한 건을 식별합니다. Stripe는 `Idempotency-Key`로 재전송을 식별하고, 같은 키에 다른 입력이 오면 오류를 돌려주는 계약을 문서에 명시합니다.[1] 실습 서버도 같은 좌석 수라면 저장한 결과를 돌려주고, 다른 좌석 수라면 새 예약을 만들지 않습니다. 충돌에 사용한 상태 코드는 이 실습에서 정한 값입니다.\n\n```js\nfunction reserveInMemory(state, key, seats) {\n  const previous = key ? state.operations.get(key) : undefined;\n  if (previous) {\n    if (previous.seats !== seats) {\n      return { status: 409, data: { error: '같은 키에 다른 좌석 수' } };\n    }\n    return previous.result;\n  }\n\n  state.created += 1;\n  const result = { status: 201, data: { id: `R${state.created}`, seats } };\n  if (key) state.operations.set(key, { seats, result });\n  return result;\n}\n```\n\n대기와 저장을 분리해 관찰하려고, 두 번째 경로에서는 같은 키를 받는 `reserve()`를 호출했습니다. 아래 검사는 타임아웃 뒤 새 번호가 생기지 않았는지 서버 상태까지 확인합니다.\n\n```js\nconst events = [];\nconst result = await reserve(url, { idempotencyKey: 'operation-A', onEvent: (event) => events.push(event) });\nassert.deepEqual(events.map(({ cause }) => cause), ['TimeoutError']);\nassert.equal(result.id, 'R1');\nassert.equal(state.created, 1);\n```\n\n### 재시도할 때마다 키를 만들면 예약이 늘어난다\n\n버튼을 처음 눌러 작업이 생길 때 키를 만들고, 입력의 사본과 함께 보관합니다. 같은 예약의 자동 재시도나 수동 재시도에는 둘 다 그대로 씁니다. 키를 서버가 지원하지 않거나 보관 기간을 이미 넘긴 경우라면 새 키로 한 번 더 보내기 전에 예약 내역을 먼저 확인합니다. Stripe도 키가 지워진 뒤에는 같은 키를 새 요청으로 처리할 수 있다고 명시합니다.[1]\n\n예제의 저장소는 한 프로세스 안의 `Map`입니다. 실제 서버라면 인증된 사용자와 작업 종류를 키의 범위에 넣고, 같은 키로 동시에 들어오는 요청도 하나만 반영되도록 고유 제약과 트랜잭션으로 묶습니다. 예약만 저장되고 키는 사라지는 순서로 장애가 나면 키를 붙여 보내도 소용이 없습니다. 결과가 불명확한 요청을 조회할 수 있게 해 두면 재시도 횟수를 늘리는 대신 화면에서 먼저 결과를 확인할 수도 있습니다.\n\n## 다시 보낼 수 있어도 같은 시각에 보내지 않는다\n\n이 예제의 지수 백오프(exponential backoff)는 실패가 이어질수록 대기 간격을 늘리되 상한을 둡니다.[2] 모든 클라이언트가 같은 간격으로 쉬면 다음 시각에도 요청이 한꺼번에 몰릴 수 있습니다.[2] 전체 범위 지터(Full Jitter)는 계산된 상한 아래에서 무작위로 대기 시간을 고릅니다.[2]\n\n```text\n대기 후보: 상한 100ms | 지터 12, 47, 91ms\n대기 후보: 상한 200ms | 지터 24, 94, 182ms\n대기 후보: 상한 400ms | 지터 48, 188, 364ms\n대기 후보: 상한 400ms | 지터 48, 188, 364ms\n```\n\n네 줄은 부하를 재서 얻은 수치가 아닙니다. 실습에서 난수 대신 고정값을 넣어, 같은 백오프 상한에서도 클라이언트마다 고르는 대기 시간이 달라지고 최대값 이후에는 범위가 더 커지지 않는 것을 확인했습니다.\n\n```js\nfunction getJitterMs(retryIndex, baseMs, capMs, random = Math.random) {\n  const ceilingMs = Math.min(capMs, baseMs * 2 ** retryIndex);\n  return Math.floor(random() * ceilingMs);\n}\n```\n\n### 429를 받았는데 바로 요청이 다시 찍힌다\n\n`429`는 일정 시간 동안 요청을 너무 많이 보냈다는 응답입니다.[4] 서버는 `Retry-After`로 대기 시간을 알려 줄 수 있지만, 반드시 헤더가 오는 것은 아닙니다.[4] 헤더 값은 응답을 받은 뒤 기다릴 초 단위 정수나 다시 요청해도 되는 HTTP 날짜입니다.[5] 예제의 파서는 숫자와 GMT 날짜 표기(IMF-fixdate)만 처리하며, 빠졌거나 읽을 수 없는 값에는 지터만 적용합니다.\n\n```js\nfunction readRetryAfterMs(value, now = Date.now()) {\n  if (value == null) return null;\n  if (/^\\d+$/.test(value)) return Number(value) * 1000;\n  const dateMs = Date.parse(value);\n  if (!Number.isFinite(dateMs) || new Date(dateMs).toUTCString() !== value) return null;\n  return Math.max(0, dateMs - now);\n}\n```\n\n아래는 재시도 함수에서 다음 시도를 결정하는 부분입니다. `operation`은 사용자 취소와 전체 타임아웃을 합친 신호입니다. 헤더가 있으면 서버가 안내한 시간 뒤에 지터를 붙이고, 없으면 지터만 사용합니다. 기다리는 시간만으로 기한을 넘길 예정이라면 헤더 값을 깎아서 한 번 더 보내지 않고 현재 오류를 화면에 돌려줍니다.\n\n```js\nconst jitterMs = getJitterMs(attempt, baseMs, capMs);\nconst delayMs = (retryAfterMs ?? 0) + jitterMs;\nconst remainingMs = deadline - performance.now();\nif (attempt + 1 >= maxAttempts || delayMs >= remainingMs) throw failure;\nonEvent({ cause: failure.status ?? failure.name, retryAfterMs, delayMs });\nawait pause(delayMs, operation);\n```\n\n```text\n제한 후 재시도: 429 → 201 | Retry-After: 1000 ms\n전체 기한이 더 짧으면: 429 | 서버 반영 0\n대기 중 사용자 취소: AbortError | 요청 1\n```\n\n### 요청 한 번을 눌렀는데 로그에 여러 겹의 재시도가 생긴다\n\n화면의 요청 함수, 공용 HTTP 래퍼, SDK가 같은 실패를 각자 재시도하면 시도 횟수가 더해지는 대신 곱해집니다.[3] 재시도를 맡을 계층을 하나 정하고 다른 계층의 기본 설정을 확인합니다.[3] 예제는 시도별 타임아웃과 요청 제한만 자동 재시도하며 사용자 취소나 전체 기한 만료에는 멈춥니다. 권한이나 입력을 고쳐야 하는 오류는 요청을 반복해도 풀리지 않으므로 화면에서 구분합니다.[3]\n\n## 서버는 토큰이 있는 요청만 받는다\n\n클라이언트가 잘 기다리도록 만들어도 처음부터 들어오는 요청의 양은 서버가 판단해야 합니다. 토큰 버킷(token bucket)은 요청 하나에 토큰 하나를 쓰고 일정한 속도로 토큰을 채웁니다.[6] 버킷 용량은 요청이 몰렸을 때 받아 줄 양이고, 보충 속도는 계속 요청이 들어올 때의 평균 허용 속도입니다.[6]\n\n실습은 타이머를 계속 돌리지 않습니다. 요청이 오면 직전 계산 이후 흐른 시간만큼 채우고, 토큰이 모자라면 하나를 채우기까지 남은 시간을 초 단위로 올림합니다. 서버는 그 값을 `Retry-After`로 보내고 예약을 저장하지 않습니다. 먼저 보충하고 나서 통과 여부를 정하므로, 다음 실행에서 경계 직전과 경계 시점의 결과가 갈립니다.\n\n```js\nfunction createBucket({ capacity, refillPerSecond, now }) {\n  let tokens = capacity;\n  let updatedAt = now;\n\n  return {\n    take(now) {\n      const elapsedSeconds = (now - updatedAt) / 1000;\n      tokens = Math.min(capacity, tokens + elapsedSeconds * refillPerSecond);\n      updatedAt = now;\n      if (tokens < 1) {\n        const retryAfter = Math.ceil((1 - tokens) / refillPerSecond);\n        return { allowed: false, retryAfter };\n      }\n      tokens -= 1;\n      return { allowed: true };\n    },\n  };\n}\n```\n\n```text\n토큰 버킷(0 / 0 / 0 / 999 / 1000ms): 통과 → 통과 → 거절 → 거절 → 통과\ncurl로 확인: 429 | Retry-After: 1\n```\n\n첫 줄은 용량을 두 개, 보충 속도를 초당 한 개로 두고 가상 시각을 넣은 함수 실행입니다. 다음 줄은 별도로 토큰이 빈 서버에 `curl`로 요청해 받은 실제 상태와 헤더입니다. `Retry-After`는 현재 상태에서 예상한 대기 시간일 뿐 그 시점의 토큰을 예약해 주지 않습니다. 다른 요청이 먼저 소비하면 다음 시도도 거절될 수 있습니다.\n\n### 서버를 늘렸더니 같은 사용자가 더 많이 통과한다\n\n각 인스턴스가 자기 메모리에서 토큰을 채우면 같은 사용자가 서버를 옮겨 다닐 때 서로 다른 버킷을 씁니다. 전체 한도를 원한다면 인증된 사용자나 계정별로 범위를 정하고, 게이트웨이 또는 공유 저장소에서 보충과 소비를 한 연산으로 처리합니다. 버킷은 요청이 들어오는 속도를 제어합니다. 이미 받아들인 작업이 오래 걸려 동시에 쌓이는 문제가 있다면 진행 중인 작업 수에도 별도 상한을 둡니다.\n\n## 정리\n\n예약 버튼이 시간을 초과하면 먼저 이미 반영됐을 가능성을 남겨 둡니다. 서버가 같은 작업을 알아볼 수 있을 때만 쓰기를 재시도하고, 남은 기한 안에 서버가 요구한 만큼 기다릴 수 있는지 따집니다. 서버의 버킷은 이 판단과 별개로 새 요청까지 포함한 유입량을 제어합니다.\n\n| 기준 | 재전송 없이 결과 확인 | 같은 키로 제한된 재시도 | 서버 토큰 버킷 |\n| --- | --- | --- | --- |\n| 해결하는 문제 | 결과를 모르는 쓰기 요청 | 일시 실패와 중복 처리 | 한꺼번에 몰리는 요청 |\n| 드는 비용 | 조회 경로와 확인 화면 | 키·입력 보존, 서버의 키 저장 | 범위별 토큰 상태와 공유 비용 |\n| 남는 한계 | 조회할 단서가 없으면 확인이 늦음 | 기한·키 보관 기간을 넘으면 중단 | 실행 중인 요청 수는 제한하지 않음 |\n\n- 서버에 멱등성 계약이 없는 쓰기라면 자동 재전송 대신 예약 결과 조회를 고릅니다.\n- 작업과 입력을 고정할 수 있고 일시 실패를 복구할 여유가 있다면 같은 키로 제한된 재시도를 고릅니다. 안내된 대기 시간이 남은 기한을 넘으면 멈춥니다.\n- 여러 클라이언트의 첫 요청만으로도 서버가 밀린다면 버튼을 잠그는 데 그치지 않고 서버 쪽 토큰 버킷을 둡니다.",
+  "actions": [
+    "예약 생성 API에서 저장은 성공했지만 응답 본문만 늦는 테스트를 만들고, 같은 키를 재전송한 뒤 예약 행 개수를 확인합니다.",
+    "개발 서버에서 Retry-After가 전체 기한보다 긴 429를 반환하게 한 뒤 네트워크 탭에 후속 요청이 없는지 확인합니다.",
+    "HTTP 래퍼와 SDK 설정에서 같은 요청을 누가 재시도하는지 표시하고, 재시도 책임을 한 곳으로 옮깁니다."
+  ],
+  "sources": [
+    {
+      "id": 1,
+      "title": "Idempotent requests | Stripe API Reference",
+      "publisher": "docs.stripe.com",
+      "url": "https://docs.stripe.com/api/idempotent_requests"
+    },
+    {
+      "id": 2,
+      "title": "Exponential Backoff and Jitter",
+      "publisher": "AWS Architecture Blog",
+      "url": "https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/"
+    },
+    {
+      "id": 3,
+      "title": "REL05-BP03 Control and limit retry calls - AWS Well-Architected Framework",
+      "publisher": "docs.aws.amazon.com",
+      "url": "https://docs.aws.amazon.com/wellarchitected/latest/framework/rel05-bp03.html"
+    },
+    {
+      "id": 4,
+      "title": "RFC 6585: Additional HTTP Status Codes",
+      "publisher": "datatracker.ietf.org",
+      "url": "https://datatracker.ietf.org/doc/html/rfc6585"
+    },
+    {
+      "id": 5,
+      "title": "Retry-After header - HTTP | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Retry-After"
+    },
+    {
+      "id": 6,
+      "title": "Throttle requests to your REST APIs for better throughput in API Gateway - Amazon API Gateway",
+      "publisher": "docs.aws.amazon.com",
+      "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html"
+    },
+    {
+      "id": 7,
+      "title": "Using the Fetch API - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch"
+    },
+    {
+      "id": 8,
+      "title": "AbortSignal - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal"
+    }
+  ]
+}
