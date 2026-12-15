@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="510" viewBox="0 0 900 510" role="img" aria-labelledby="title desc">
+  <title id="title">응답 대기가 끝나도 먼저 처리한 예약은 남습니다</title>
+  <desc id="desc">첫 전송에서 서버는 예약 R1을 저장하고 클라이언트는 응답 본문을 읽다가 시간 초과됩니다. 키 없이 다시 보내면 R2가 만들어져 두 건이 남고, 같은 키로 다시 보내면 R1이 반환돼 한 건만 남습니다.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#a64d31"/></marker>
+  </defs>
+  <rect width="900" height="510" rx="24" fill="#f4f1ea"/>
+  <g font-family="Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">
+    <text x="48" y="52" font-size="31" font-weight="700" fill="#1d1d1f">응답 본문이 늦은 예약을 다시 보냈을 때</text>
+    <text x="48" y="85" font-size="21" fill="#6b6760">로컬 실행 비교 · 첫 시도에서 서버는 이미 R1을 저장했습니다.</text>
+    <rect x="48" y="112" width="804" height="94" rx="15" fill="#f9f7f2" stroke="#d8d3c8"/>
+    <text x="72" y="149" font-size="24" font-weight="700" fill="#1d1d1f">첫 요청</text>
+    <text x="72" y="180" font-size="19" fill="#6b6760">클라이언트에서 보냄</text>
+    <text x="332" y="149" font-size="24" font-weight="700" fill="#1d1d1f">R1 저장</text>
+    <text x="332" y="180" font-size="19" fill="#6b6760">서버 반영 완료</text>
+    <text x="603" y="149" font-size="24" font-weight="700" fill="#a64d31">시간 초과</text>
+    <text x="603" y="180" font-size="19" fill="#6b6760">본문 대기 중단</text>
+    <path d="M251 146h55 M513 146h63 M450 206v28H243v27 M450 234h207v27" stroke="#a64d31" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+    <rect x="48" y="266" width="390" height="185" rx="15" fill="#f9f7f2" stroke="#d8d3c8"/>
+    <rect x="462" y="266" width="390" height="185" rx="15" fill="#f9f7f2" stroke="#d8d3c8"/>
+    <path d="M72 374h342 M486 374h342" stroke="#d8d3c8"/>
+    <text x="72" y="311" font-size="25" font-weight="700" fill="#1d1d1f">키 없이 다시 요청</text>
+    <text x="486" y="311" font-size="25" font-weight="700" fill="#1d1d1f">같은 키로 다시 요청</text>
+    <text x="72" y="347" font-size="21" fill="#6b6760">새 예약 R2를 생성</text>
+    <text x="486" y="347" font-size="21" fill="#6b6760">저장된 R1을 반환</text>
+    <text x="72" y="420" font-size="26" font-weight="700" fill="#a64d31">서버 반영 2건</text>
+    <text x="486" y="420" font-size="26" font-weight="700" fill="#a64d31">서버 반영 1건</text>
+    <text x="48" y="486" font-size="19" fill="#6b6760">각 경로는 빈 서버에서 따로 실행했습니다.</text>
+  </g>
+</svg>
