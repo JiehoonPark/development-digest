@@ -1,0 +1,72 @@
+{
+  "slug": "2026-12-19-background-jobs-export-status",
+  "date": "2026-12-19",
+  "title": "다운로드 버튼을 눌렀을 때, 파일 대신 작업 번호를 돌려주기",
+  "dek": "주문 CSV를 만드는 동안 화면을 붙잡아 둘 필요는 없습니다. 작업 큐에 맡긴 요청을 폴링과 SSE로 추적하고, 응답이 끊기거나 작업이 실패해도 같은 내보내기가 중복으로 만들어지지 않게 설계합니다.",
+  "tags": [
+    "작업 큐",
+    "SSE",
+    "멱등성"
+  ],
+  "readingMinutes": 19,
+  "cover": {
+    "src": "/covers/2026-12-19-background-jobs-export-status.jpg",
+    "alt": "파일 생성 전에 작업을 등록하고 예약하는 자바스크립트 코드를 보여 주는 표지",
+    "style": "code"
+  },
+  "tldr": [
+    "202 응답은 작업을 접수했다는 뜻이며, 완료 여부는 응답에 포함한 상태 조회 주소에서 확인합니다.[1]",
+    "폴링과 SSE는 같은 작업 상태를 표시할 수 있고, SSE는 열린 연결에서 서버가 브라우저로 상태를 보냅니다.[2]",
+    "작업 재시도에 지연과 한도를 두고, 같은 작업을 다시 실행해도 최종 결과가 달라지지 않게 만듭니다.[3][4]"
+  ],
+  "body": "## 다운로드 버튼이 한참 동안 돌아갈 때\n\n주문 관리 화면의 CSV 내보내기를 맡았다고 가정해 봅시다. 필터에 맞는 주문이 많아서 파일을 만드는 동안 동그라미만 돌면, 사용자는 요청이 들어간 건지 알 수 없습니다. 버튼을 다시 누르고 싶은 바로 그 순간에 필요한 건 완료 표시보다 접수 확인입니다.\n\n- 내보내기 버튼을 누르면 파일 완성을 기다리지 않고 접수 사실을 표시합니다.\n- 주문 목록을 떠났다 돌아와도 기존 작업의 상태를 다시 열 수 있습니다.\n- 저장소의 일시 오류는 자동으로 다시 시도하고, 더 진행할 수 없으면 실패 이유를 표시합니다.\n- 접수 응답을 못 받아 같은 의도로 요청을 다시 보내도 작업을 하나만 만듭니다.\n\n![접수 응답 뒤 폴링과 SSE 양쪽에 재시도 기록과 CSV 다운로드 링크가 나타난 로컬 화면](/figures/background-job-export-demo.png \"그림 1 · 같은 내보내기를 두 방식으로 추적해도 내려받는 파일은 하나입니다\")\n\n로컬 실습에서는 요청 한 번을 보내고 양쪽 패널이 같은 작업을 지켜봅니다. 첫 시도는 일부러 실패시켰습니다. 화면은 중간에 ‘다시 시도 예정’을 표시했고, 두 번째 시도가 끝난 뒤 양쪽에 같은 다운로드 주소를 열었습니다. 어떤 통신 방식을 쓸지 고르기 전에, 무엇을 받았을 때 사용자에게 접수·성공·실패라고 말할 수 있는지부터 나눠 보겠습니다.\n\n## 파일을 만드는 대신, 작업을 접수합니다\n\n작업 큐(job queue)는 나중에 처리할 일감을 쌓아 두는 곳입니다. 브라우저에서 내보내기를 요청하면 API는 작업을 기록하고 처리 예약을 남깁니다. 일감을 꺼내 실행하는 프로세스인 워커(worker)가 CSV를 만들고 그 상태를 갱신합니다. 웹 요청과 워커가 기다리는 시간은 분리됩니다.\n\nHTTP `202 Accepted`는 요청을 처리하도록 받아들였지만 아직 끝나지 않았거나 시작하지 않았을 수 있다는 응답입니다.[1] 같은 HTTP 응답에 나중에 성공 여부를 한 번 더 보낼 수는 없습니다.[1] 이 실습은 응답 본문에 작업 ID, 상태 조회 주소, 이벤트 구독 주소를 담습니다. 다운로드 주소는 결과가 생긴 뒤에만 상태 응답에 넣습니다.\n\n![요청 접수와 워커의 처리, 브라우저의 상태 조회를 구분한 도식](/figures/background-job-status-flow.svg \"그림 2 · 접수 응답은 먼저 끝나고, 화면은 서버에 저장된 작업 상태를 읽습니다\")\n\n아래는 서버에서 새 요청을 받아 작업을 만드는 부분입니다. 메모리의 `Map`에 기록한 뒤 같은 프로세스 안에서 처리하도록 예약합니다. 앞부분의 멱등성 키 검사와 요청 검증, 실제 큐를 비우는 코드는 생략했습니다. 예약 지연은 대기 상태가 지나가는 모습을 보기 위한 실습 설정입니다.\n\n```js\n  const job = {\n    id: randomUUID(), mode, status: 'queued', attempt: 0,\n    subscribers: new Set(),\n  };\n  requests.set(key, job);\n  jobs.set(job.id, job);\n  setTimeout(() => enqueue(job), 360);\n  return json(res, 202, snapshot(job));\n```\n\n```text\n접수: 202 queued, 중복 요청은 같은 작업: true\n```\n\n화면에는 대기(`queued`), 실행(`running`), 재시도 대기(`retrying`), 성공(`succeeded`), 실패(`failed`)를 구분해 표시합니다. 상태 조회가 성공했다는 말과 작업이 성공했다는 말도 다릅니다. API가 작업 기록을 정상적으로 돌려줬다면 상태 조회는 성공입니다. 그 본문에 `failed`가 들어 있다면 화면은 내보내기 실패를 표시해야 합니다.\n\n상태를 서버에 두면 탭을 떠날 때 작업을 취소할 필요가 없습니다. 실서비스에서는 같은 작업 ID로 다시 열 수 있는 내보내기 목록이나 상세 화면을 제공하고, 조회·구독·파일 다운로드마다 해당 사용자가 작업을 볼 권한이 있는지 검사합니다. 예제는 메모리에서만 돌아가므로 서버 재시작 뒤 복구나 사용자별 권한은 확인하지 않습니다.\n\n## 같은 작업 상태를 두 방식으로 읽습니다\n\n내보내기 목록을 다시 열었을 때 화면에 필요한 건 지금의 상태입니다. 서버에 주기적으로 물어보는 폴링(polling)과 서버가 상태를 한 방향으로 보내는 서버 전송 이벤트(Server-Sent Events, SSE)는 같은 상태를 읽는 두 방법입니다. SSE가 작업을 실행하거나 재시도하는 것은 아닙니다.\n\n### 폴링은 앞 응답을 받은 뒤 다음 조회를 예약합니다\n\n상태가 바뀌었는지 알아야 하는 동안만 상태 주소를 조회합니다. 아래 코드는 실습 화면에서 쓰는 함수입니다. 응답을 받은 뒤 다음 조회까지 기다리므로 느린 요청 위에 새 요청을 쌓지 않습니다. 화면을 벗어나면 호출부에서 조회를 중단하고, 성공이나 최종 실패를 받으면 함수가 끝납니다.\n\n```js\nasync function pollJob({ statusUrl }, render, signal) {\n  while (!signal.aborted) {\n    const response = await fetch(statusUrl, { signal });\n    if (!response.ok) throw new Error('상태 조회 실패');\n    const job = await response.json();\n    if (signal.aborted) return;\n    render(job);\n    if (terminal.has(job.status)) return;\n    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));\n  }\n}\n```\n\n```text\n폴링: queued(시도 0) → running(시도 1) → retrying(시도 1) → running(시도 2) → succeeded(시도 2)\n```\n\n이 출력은 한 번의 로컬 조회 기록입니다. 조회 사이에 상태가 둘 이상 바뀌면 폴링은 중간 단계를 건너뛸 수 있습니다. 목록에서 중요한 것이 ‘지금 받을 수 있나’라면 자연스러운 동작입니다. 반대로 사용자에게 파일 생성 과정 전체를 보여 주기로 했다면, 최신 상태만 읽는 방식으로는 표시할 이력이 부족합니다.\n\n### SSE는 연결하자마자 현재 상태부터 받습니다\n\nSSE 서버는 `text/event-stream`으로 응답하고, 이벤트 하나를 빈 줄로 끝냅니다.[2] 브라우저는 `EventSource`로 연결을 열고, 이름을 붙이지 않은 이벤트는 `onmessage`에서 받습니다.[2] 예제 서버는 새로 연결한 화면에 현재 상태를 먼저 보내고 이후 상태가 변할 때마다 다시 전송합니다. 조회 내역을 재생하는 대신 지금 필요한 상태를 주는 방식입니다.\n\n```js\nfunction streamJob({ eventsUrl }, render, onConnectionError) {\n  const source = new EventSource(eventsUrl);\n  source.onmessage = (event) => {\n    const job = JSON.parse(event.data);\n    render(job);\n    if (terminal.has(job.status)) source.close();\n  };\n  source.onerror = onConnectionError;\n  return () => source.close();\n}\n```\n\n```text\nSSE: queued(시도 0) → running(시도 1) → retrying(시도 1) → running(시도 2) → succeeded(시도 2)\n새로 연결한 SSE: succeeded(시도 2)\nCSV 다운로드: 200\n```\n\n터미널에서는 별도의 폴링 요청과 버퍼링을 끈 `curl`로 같은 작업을 추적했습니다. 브라우저에서는 두 패널의 다운로드 주소가 일치하는지 확인했습니다. 이 실험은 상태를 읽는 경로를 확인한 것으로, 운영에서 어느 쪽이 더 빠르거나 저렴하다는 측정은 아닙니다.\n\n### 화면만 새로고침했는데 진행 단계가 사라집니다\n\n변경 이벤트만 보내는 서버라면, 연결하기 전에 지나간 상태는 새 화면에 도착하지 않습니다. 최신 상태만 필요한 제품이라면 SSE를 열 때 현재 상태부터 보내거나 같은 조회 주소를 읽어 화면을 복구합니다. 모든 전환이 필요한 감사 기록이라면 서버가 이벤트 이력을 보관하고 끊긴 지점 뒤를 다시 보내도록 별도로 설계합니다. 이벤트 ID를 붙이는 것만으로 서버에 이력이 저장되지는 않습니다.\n\n## 재시도하되, 접수와 실행의 중복을 따로 막습니다\n\n내보내기에서 ‘다시 시도’는 두 곳에서 일어납니다. 브라우저가 접수 응답을 못 받으면 같은 요청을 다시 보낼 수 있고, 워커는 저장소의 일시 오류로 같은 작업을 다시 실행할 수 있습니다. 전자는 생성할 작업이 몇 개인지, 후자는 이미 시작한 작업의 결과가 몇 번 반영되는지에 관한 문제입니다.\n\n### 실패하자마자 다시 실행해 같은 오류가 납니다\n\n저장소가 잠깐 응답하지 않는다면 워커가 일정 시간 뒤 다시 실행하도록 예약합니다. 재시도 간격을 늘리는 백오프(backoff)와 대기 시간에 무작위 편차를 주는 지터(jitter)를 두면 실패한 작업들이 같은 순간에 다시 몰리는 것을 줄일 수 있습니다. BullMQ는 최대 시도 횟수와 고정·지수 백오프, 지터를 설정할 수 있습니다.[3]\n\n실습에서는 오류가 계속되는 경우와 워커가 지원하지 않는 보고서 형식을 발견한 경우를 따로 실행했습니다. 잘못된 형식은 입력을 고치기 전에는 재시도할 이유가 없습니다. 일시 오류일 때만 아래 분기로 들어가며, 한도를 다 쓰면 화면이 ‘다시 시도 예정’에 머무르지 않도록 최종 실패를 남깁니다.\n\n```js\n  if (temporaryFailure) {\n    if (job.attempt >= maxAttempts) {\n      change(job, 'failed', '재시도 한도 소진');\n    } else {\n      change(job, 'retrying', '저장소 일시 오류');\n      setTimeout(() => enqueue(job), 560);\n    }\n    return;\n  }\n```\n\n```text\n재시도 불가: failed(시도 1), 다운로드 404\n재시도 소진: failed(시도 2), 다운로드 404\n```\n\n상태를 가져오지 못한 화면은 ‘상태를 확인할 수 없음’으로 표시합니다. SSE 연결이 끊기면 브라우저는 기본으로 재연결을 시도하며, 구독을 끝내려면 `close()`를 호출합니다.[2] 연결 오류를 작업 실패로 간주해 새 내보내기를 보내면, 원래 워커는 파일을 만들고 있는데 작업만 하나 더 쌓일 수 있습니다.\n\n### 접수 응답을 못 받아서 같은 버튼을 다시 눌렀습니다\n\n멱등성(idempotency)은 같은 작업을 반복해도 최종 상태가 달라지지 않는 성질입니다.[4] 접수 단계에서는 사용자 의도 하나에 요청 키 하나를 정합니다. 응답을 못 받은 요청에 한해 같은 키와 입력을 다시 보내면 서버는 이전 작업을 찾아 돌려줍니다. 필터를 바꿔 새 내보내기를 누르는 건 별개의 의도이므로 새 키를 만듭니다.\n\n```js\n  const existing = requests.get(key);\n  if (existing) {\n    if (existing.mode !== mode) {\n      return json(res, 409, { error: '같은 키에 다른 입력' });\n    }\n    return json(res, terminal.has(existing.status) ? 200 : 202, snapshot(existing));\n  }\n```\n\n```text\n같은 키에 다른 입력: 409\n```\n\n실습 검증은 같은 키로 두 요청을 동시에 보내 상태 주소가 같은지 비교합니다. 이 예제는 메모리에서 키의 존재 확인과 등록을 중간에 기다림 없이 처리합니다. 서버가 여러 대라면 이 방법을 그대로 쓸 수 없습니다. 예를 들어 PostgreSQL은 여러 열의 조합에도 `UNIQUE` 제약을 걸 수 있습니다.[5] 사용자 ID와 요청 키를 필수 열로 두고 조합에 제약을 걸면, 요청이 서로 다른 서버에 도착해도 중복 행을 막을 수 있습니다. 기존 행을 찾으면 입력도 비교해서 다른 내용에 같은 키를 붙인 요청을 거절합니다.\n\n### 파일은 붙었는데 워커가 성공 표시 전에 내려갔습니다\n\n워커가 파일을 써 놓은 뒤 큐에 처리 완료를 알리기 전에 죽으면, 다음 워커가 이미 한 일을 되풀이할 수 있습니다. 예를 들어 Amazon SQS 표준 큐는 같은 메시지를 다시 전달할 수 있다고 명시합니다.[6] 작업 ID로 최종 파일의 위치를 정하고, 완성된 결과만 그 위치에 게시합니다. 완료 기록을 쓰기 전에 워커가 죽었다면 재실행 시 그 결과가 이미 있는지 확인하고 상태를 복구하도록 설계합니다. 메일처럼 결과 존재 여부를 바로 확인하기 어려운 외부 작업은 제공자가 지원하는 중복 방지 수단까지 계약에 포함해야 합니다.\n\n반대로 API가 작업 행만 저장하고 큐에 넣기 직전에 내려가면, 사용자는 대기 상태만 계속 봅니다. DB 쓰기와 큐 전송을 한 번에 끝낼 수 없다면 작업 행과 보낼 메시지를 같은 DB 트랜잭션에 기록하고, 다른 프로세스가 그 발행 대기 목록(아웃박스)을 읽어 큐에 넣는 방법이 있습니다.[7] 발행 프로세스가 재개되며 중복 메시지를 보낼 수 있으므로 워커의 중복 처리 방어는 여전히 필요합니다.[7]\n\n## 정리\n\n처음 버튼을 눌렀을 때는 작업 번호로 접수를 알리고, 사용자가 돌아오면 그 번호로 현재 상태를 찾습니다. 폴링으로 시작하든 SSE를 붙이든 이 계약은 유지할 수 있습니다. 조회 방식을 바꾸기 전에 작업 상태와 다운로드 결과가 브라우저 연결 없이도 남는지 확인합니다.\n\n| 기준 | 폴링 | SSE |\n| --- | --- | --- |\n| 갱신 시점 | 다음 조회 응답을 받을 때 | 열린 연결에서 변화가 도착할 때 |\n| 대기 중 비용 | 확인 요청을 반복 | 연결을 열린 채 유지 |\n| 접속이 끊긴 뒤 | 상태 주소를 다시 요청 | 재연결한 뒤 현재 상태를 수신하도록 설계 |\n| 배포에서 확인할 것 | 조회 주기, 동시 요청 수, 캐시 정책 | 중간 서버의 버퍼링, 연결 제한, 유휴 종료 |\n| 종결 조건 | 성공·최종 실패에서 조회 중단 | 성공·최종 실패에서 연결 닫기 |\n\n- 수시로 목록에 돌아와 완성 여부만 확인한다면 폴링을 고릅니다. 조회 간격은 허용할 수 있는 표시 지연과 서버가 감당할 요청량에 맞춥니다.\n- 작업 화면을 계속 열어 두고 단계 변화를 바로 보여 줘야 한다면 SSE를 고릅니다. 실제 배포 경로에서 이벤트가 모여 한꺼번에 도착하지 않는지 확인하고, 상태 조회 주소도 남깁니다.\n- 접수 뒤 재시작해도 잃으면 안 되는 내보내기라면 메모리 큐 대신 영속 저장을 고릅니다. 접수 중복과 워커 재전달을 각각 시험한 뒤 완료 표시를 연결합니다.",
+  "actions": [
+    "개발자 도구에서 접수 요청의 응답을 받지 못한 상황을 만든 뒤, 같은 키와 입력으로 다시 보내 두 요청이 같은 작업 주소를 가리키는지 확인합니다.",
+    "작업이 완료된 뒤 기존 상태 주소와 SSE에 각각 다시 연결해, 새 작업 없이 같은 다운로드 주소를 받는지 비교합니다.",
+    "워커의 파일 게시 직후와 완료 기록 직전에 장애를 따로 주입하고, 재실행 뒤 사용자에게 공개되는 파일이 하나인지 확인합니다."
+  ],
+  "sources": [
+    {
+      "id": 1,
+      "title": "202 Accepted",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/202"
+    },
+    {
+      "id": 2,
+      "title": "Using server-sent events - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events"
+    },
+    {
+      "id": 3,
+      "title": "Retrying failing jobs | BullMQ",
+      "publisher": "docs.bullmq.io",
+      "url": "https://docs.bullmq.io/guide/retrying-failing-jobs"
+    },
+    {
+      "id": 4,
+      "title": "Idempotent jobs | BullMQ",
+      "publisher": "docs.bullmq.io",
+      "url": "https://docs.bullmq.io/patterns/idempotent-jobs"
+    },
+    {
+      "id": 5,
+      "title": "5.5. Constraints",
+      "publisher": "postgresql.org",
+      "url": "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    },
+    {
+      "id": 6,
+      "title": "Amazon SQS at-least-once delivery - Amazon Simple Queue Service",
+      "publisher": "docs.aws.amazon.com",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues-at-least-once-delivery.html"
+    },
+    {
+      "id": 7,
+      "title": "Transactional outbox pattern - AWS Prescriptive Guidance",
+      "publisher": "docs.aws.amazon.com",
+      "url": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html"
+    }
+  ]
+}
