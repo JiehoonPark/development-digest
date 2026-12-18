@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="350" viewBox="0 0 900 350" role="img" aria-labelledby="title desc">
+  <title id="title">본문과 커서는 같은 연결에서 별도로 처리</title>
+  <desc id="desc">A와 B 사이의 WebSocket 서버가 문서 갱신과 접속 상태를 중계합니다. 문서 갱신은 저장소에 기록할 수 있고 접속 상태는 문서와 함께 저장하지 않습니다.</desc>
+  <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4 0 8Z" fill="#a64d31"/></marker></defs>
+  <rect width="900" height="350" rx="14" fill="#f4f1ea"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="#1d1d1f">
+    <text x="38" y="55" font-size="32" font-weight="750">연결 하나, 상태 두 종류</text>
+    <text x="38" y="89" font-size="22" fill="#6b6760">저장할 본문과 지금 보이는 커서를 나눕니다.</text>
+    <g fill="#fcfaf6" stroke="#d8d3c8" stroke-width="2"><rect x="37" y="116" width="211" height="133" rx="13"/><rect x="355" y="116" width="190" height="133" rx="13"/><rect x="652" y="116" width="211" height="133" rx="13"/><rect x="355" y="285" width="190" height="42" rx="10"/></g>
+    <g font-size="26" text-anchor="middle" font-weight="700"><text x="142" y="151">편집기 A</text><text x="450" y="151">중계 서버</text><text x="757" y="151">편집기 B</text></g>
+    <g font-size="21" text-anchor="middle"><text x="142" y="192">본문 갱신</text><text x="142" y="229">커서 상태</text><text x="450" y="192">WebSocket</text><text x="757" y="192">본문 갱신</text><text x="757" y="229">커서 상태</text><text x="450" y="313">문서 저장소</text></g>
+    <g stroke="#a64d31" stroke-width="2.8" marker-start="url(#arrow)" marker-end="url(#arrow)"><path d="M257 185H346"/><path d="M554 185H643"/><path d="M257 222H346" stroke-dasharray="6 5"/><path d="M554 222H643" stroke-dasharray="6 5"/></g>
+    <path d="M450 249V279" stroke="#a64d31" stroke-width="2.8" marker-end="url(#arrow)"/>
+    <text x="473" y="274" font-size="20" fill="#6b6760">본문만 기록</text>
+  </g>
+</svg>
