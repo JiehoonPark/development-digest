@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="458" viewBox="0 0 900 458" role="img" aria-labelledby="title desc">
+  <title id="title">공통 패키지의 두 가지 공급 경로</title>
+  <desc id="desc">앱은 UI와 토큰을 각각 가져옵니다. 워크스페이스 방식은 앱이 소스와 함께 빌드되고, 압축 묶음 방식은 UI와 토큰의 각 산출물을 고른 뒤 앱을 빌드합니다.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto" viewBox="0 0 9 8">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#a64d31"/>
+    </marker>
+  </defs>
+  <rect width="900" height="458" rx="14" fill="#f4f1ea"/>
+  <g font-family="system-ui, sans-serif" fill="#1d1d1f">
+    <text x="40" y="56" font-size="29" font-weight="700">같은 코드를 앱에 전달하는 두 방법</text>
+    <text x="40" y="88" font-size="20" fill="#6b6760">앱은 UI와 토큰의 공개 경로를 각각 사용합니다.</text>
+    <path d="M40 242 H860" stroke="#d8d3c8"/>
+    <g fill="#fffdf8" stroke="#d8d3c8" stroke-width="1.5">
+      <rect x="40" y="148" width="262" height="68" rx="9"/>
+      <rect x="354" y="148" width="192" height="68" rx="9"/>
+      <rect x="598" y="148" width="262" height="68" rx="9"/>
+      <rect x="40" y="305" width="262" height="68" rx="9"/>
+      <rect x="354" y="305" width="192" height="68" rx="9"/>
+      <rect x="598" y="305" width="262" height="68" rx="9"/>
+    </g>
+    <g fill="none" stroke="#a64d31" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M312 182 H342"/><path d="M556 182 H586"/>
+      <path d="M312 339 H342"/><path d="M556 339 H586"/>
+    </g>
+    <g fill="#a64d31" font-size="20" font-weight="700">
+      <text x="40" y="132">워크스페이스 소스 연결</text>
+      <text x="40" y="289">패키지 산출물 고정</text>
+    </g>
+    <g text-anchor="middle" font-size="21" font-weight="650">
+      <text x="171" y="190">현재 토큰·UI 소스</text>
+      <text x="450" y="190">앱에서 함께 빌드</text>
+      <text x="729" y="190">앱 산출물</text>
+      <text x="171" y="347">토큰·UI 별도 빌드</text>
+      <text x="450" y="347">버전 묶음 선택</text>
+      <text x="729" y="347">앱 산출물</text>
+    </g>
+    <text x="40" y="423" font-size="20" fill="#6b6760">어느 쪽이든 사용자가 보는 화면은 앱 산출물을 배포한 뒤 바뀝니다.</text>
+  </g>
+</svg>
