@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="370" viewBox="0 0 900 370" role="img" aria-labelledby="title desc">
+  <title id="title">복제와 이동 뒤의 버퍼 소유권</title>
+  <desc id="desc">복제하면 메인과 워커에 서로 다른 버퍼가 남는다. 이동하면 메인의 뷰는 분리되고 워커만 바이트를 소유한다.</desc>
+  <rect width="900" height="370" rx="16" fill="#f4f1ea"/>
+  <g fill="#1d1d1f" font-family="Apple SD Gothic Neo, Noto Sans KR, sans-serif">
+    <text x="40" y="53" font-size="28" font-weight="700">같은 픽셀, 다른 소유권</text>
+    <text x="396" y="105" text-anchor="middle" font-size="23" font-weight="700">메인 스레드</text>
+    <text x="725" y="105" text-anchor="middle" font-size="23" font-weight="700">워커</text>
+    <path d="M40 122H860M40 219H860M40 316H860" fill="none" stroke="#d8d3c8" stroke-width="2"/>
+    <text x="40" y="176" font-size="22" font-weight="700">구조화 복제</text>
+    <text x="40" y="275" font-size="22" font-weight="700">소유권 이동</text>
+    <rect x="285" y="144" width="220" height="52" rx="6" fill="#fffdf9" stroke="#d8d3c8" stroke-width="2"/>
+    <rect x="615" y="144" width="220" height="52" rx="6" fill="#fffdf9" stroke="#d8d3c8" stroke-width="2"/>
+    <rect x="285" y="243" width="220" height="52" rx="6" fill="none" stroke="#6b6760" stroke-dasharray="5 6" stroke-width="2"/>
+    <rect x="615" y="243" width="220" height="52" rx="6" fill="#fffdf9" stroke="#a64d31" stroke-width="2"/>
+    <text x="395" y="178" text-anchor="middle" font-size="21">원본 바이트</text>
+    <text x="725" y="178" text-anchor="middle" font-size="21">복제된 바이트</text>
+    <text x="395" y="277" text-anchor="middle" font-size="21" fill="#6b6760">분리된 뷰 · 0 B</text>
+    <text x="725" y="277" text-anchor="middle" font-size="21" fill="#a64d31">넘겨받은 바이트</text>
+    <path d="M523 170h70m-11-7 11 7-11 7M523 269h70m-11-7 11 7-11 7" stroke="#a64d31" stroke-width="2" fill="none"/>
+    <text x="40" y="348" fill="#6b6760" font-size="18">화살표는 메인에서 워커로 입력을 보낸 방향입니다.</text>
+  </g>
+</svg>

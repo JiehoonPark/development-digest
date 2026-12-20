@@ -1,0 +1,85 @@
+{
+  "slug": "2026-12-21-move-calculation-to-worker",
+  "date": "2026-12-21",
+  "title": "히스토그램을 계산하는 동안 화면이 멈춘다면, Web Worker",
+  "dek": "같은 픽셀을 집계해도 결과를 기다리는 시간과 화면이 멈추는 시간은 다릅니다. 크롬 실습에서 두 시간을 따로 재고, 워커로 계산을 옮긴 뒤 버퍼를 복제할지 넘길지 비교합니다.",
+  "tags": [
+    "Web Worker",
+    "Long Task",
+    "Transferable"
+  ],
+  "readingMinutes": 20,
+  "cover": {
+    "src": "/covers/2026-12-21-move-calculation-to-worker.jpg",
+    "alt": "자바스크립트 로고 옆에 메인 스레드의 긴 작업 기준인 50밀리초가 적혀 있습니다.",
+    "style": "stat"
+  },
+  "tldr": [
+    "화면이 멈춘 구간은 결과까지 걸린 시간이 아니라 메인 스레드의 긴 작업 기록으로 확인합니다.[1]",
+    "전용 워커에 계산을 맡기고, 픽셀 미리보기와 결과 표시는 메인 스레드에 남깁니다.[2]",
+    "원본을 다시 읽어야 하면 복제하고, 계산용 버퍼를 넘겨도 되면 소유권을 이동합니다.[3]",
+    "Comlink는 호출 문법을 바꾸지만 인자와 반환값을 기본으로 복제하는 메시지 경계는 그대로입니다.[4]"
+  ],
+  "body": "## 사진을 바꿨더니 슬라이더까지 멈춥니다\n\n사진 편집 화면에 밝기 분포를 추가하는 일을 맡았다고 가정해 봅시다. 큰 사진을 고른 직후에는 히스토그램이 아직 없어도 괜찮습니다. 그동안 슬라이더까지 멈추면 사용자는 사진을 바꾸려던 입력이 들어갔는지 알기 어렵습니다. 요구사항은 다음과 같습니다.\n\n- 사진의 밝기값을 집계해 히스토그램을 표시합니다. 원본 사진은 서버로 보내지 않습니다.\n- 계산 중에도 미리보기와 밝기 슬라이더를 조작할 수 있어야 합니다.\n- 사진을 연달아 바꾸면 마지막으로 고른 사진의 결과만 표시합니다.\n- 미리보기에서 계속 쓰는 데이터와 계산에만 쓰는 버퍼를 구분합니다.\n\n![같은 집계를 네 방식으로 실행한 결과, 메인에서는 최장 긴 작업이 191 ms였고 워커 세 방식의 긴 작업 수는 0건이었다](/figures/web-worker-local-comparison.png \"그림 1 · 로컬 크롬에서 같은 집계를 실행한 결과, 응답은 비슷한 시점에 왔지만 긴 작업은 메인 계산에서만 기록됐습니다.\")\n\n로컬 크롬 실습은 24 MiB 배열을 입력으로 쓰고 같은 집계를 의도적으로 12번 반복합니다. 방식마다 한 번씩 미리 실행한 뒤 순서를 돌려 가며 다섯 번씩 재서, 항목별 가운데 값을 적었습니다. 입력 생성, 워커 시작, 결과 표 그리기는 이 비교에서 뺐습니다.\n\n메인에서 돌렸을 때 결과까지 191.2 ms, 버퍼를 워커로 넘겼을 때는 191.6 ms였습니다. 거의 같은 시간 동안 결과를 기다렸지만, 실습에서 메인 실행 중에는 긴 작업이 1건, 워커로 넘긴 실행 중에는 0건으로 기록됐습니다. 워커를 붙인 뒤 가장 먼저 확인할 값은 얼마나 빨리 끝났느냐보다, 기다리는 동안 화면이 할 일을 할 수 있었느냐입니다.\n\n## 메인 스레드가 얼마나 오래 점유됐는지 잽니다\n\n메인 스레드는 페이지에서 입력을 처리하고 화면을 갱신하는 데 쓰입니다. 여기서 끊지 않고 50 ms 이상 이어지는 작업을 긴 작업(Long Task)으로 기록합니다.[1] 크롬 개발자 도구의 성능 패널에서 기록을 시작한 뒤 사진을 바꿉니다. 그래프의 메인 트랙을 확대해 긴 구간을 고르고 호출 스택을 펼치면, 집계 함수가 시간을 쓰는지 다른 코드가 시간을 쓰는지 확인할 수 있습니다.[5]\n\n같은 비교를 여러 번 할 때는 브라우저가 남긴 기록을 코드로 모읍니다. 브라우저가 긴 작업을 보고할 수 있는지 먼저 확인한 뒤, `PerformanceObserver`로 `longtask`를 받습니다.[1] 한 번의 실행에서는 시작과 응답 시각을 적어 두고, 그 시간대와 겹친 기록만 셉니다. 관찰 콜백은 작업을 끝내고 나서 호출되므로, 응답을 받은 바로 그 줄에서 배열의 길이를 읽는 방식은 피합니다.\n\n```js\nconst longTasks = [];\nconst supportsLongTasks = globalThis.PerformanceObserver\n  ?.supportedEntryTypes?.includes('longtask');\nif (supportsLongTasks) {\n  const observer = new PerformanceObserver(list => {\n    longTasks.push(...list.getEntries());\n  });\n  observer.observe({ type: 'longtask', buffered: true });\n}\n```\n\n기록 한 건의 `startTime`은 작업이 시작된 시각이고 `duration`은 그 작업의 길이입니다.[1] 긴 작업이 없다는 값과 브라우저가 이 종류의 기록을 지원하지 않는 경우는 나눠 표시합니다. 또한 시각이 겹친 작업을 셌다고 해서 모두 집계 함수에서 발생했다고 단정할 수 없습니다. 긴 작업 기록은 후보 구간을 찾는 데 쓰고, 어떤 함수가 그 시간을 썼는지는 성능 패널의 호출 스택으로 확인합니다.[5]\n\n집계 함수는 밝기값을 칸 번호로 삼아 그 칸의 개수를 늘립니다. 메인에서 직접 부르면 반복문이 끝날 때까지 같은 스레드에서 다음 작업을 시작할 수 없습니다. 함수에 비동기 선언만 붙인다고 반복문이 다른 스레드로 옮겨지지는 않습니다.\n\n```js\n// histogram.mjs\nexport function histogram(pixels, passes) {\n  const bins = new Uint32Array(256);\n  for (let pass = 0; pass < passes; pass++) {\n    for (let offset = 0; offset < pixels.length; offset++) {\n      bins[pixels[offset]]++;\n    }\n  }\n  return bins;\n}\n\n// 메인에서 실행하는 경로\nconst startedAt = performance.now();\nconst bins = histogram(pixels, passes);\nconst computeMs = performance.now() - startedAt;\n```\n\n집계 결과 첫 칸은 네 방식 모두 1,179,648이었고, 실습 러너는 나머지 칸도 같은 기댓값과 대조했습니다. 메인에서 집계한 경우 실행당 가장 긴 작업의 가운데 값은 191 ms였습니다. 긴 작업의 기준 아래로 내려갔다고 해서 입력 지연이 없다고 보지는 않습니다. 이 실습은 슬라이더를 누른 시점부터 화면에 그려질 때까지를 잰 것이 아닙니다.\n\n## 계산은 워커에, 결과 표시는 메인에 남깁니다\n\n전용 워커(dedicated worker)는 페이지와 별도의 실행 환경에서 스크립트를 돌립니다. 워커는 문서 요소를 직접 고칠 수 없으므로, 메인은 픽셀을 보내고 워커는 집계 결과만 되돌려줍니다.[2] 모듈 워커는 집계 함수를 그대로 가져와 쓸 수 있습니다. 워커 진입 파일을 현재 모듈 기준으로 찾도록 아래처럼 만듭니다.[6]\n\n```js\n// histogram.worker.mjs\nimport { histogram } from './histogram.mjs';\n\nself.onmessage = ({ data: { pixels, passes } }) => {\n  const startedAt = performance.now();\n  const bins = histogram(pixels, passes);\n  self.postMessage({ bins, computeMs: performance.now() - startedAt });\n};\n```\n\n```js\n// main.mjs: 아래는 한 번에 요청 하나를 보내는 경로입니다.\nconst worker = new Worker(\n  new URL('./histogram.worker.mjs', import.meta.url),\n  { type: 'module' },\n);\n\nconst result = new Promise(resolve => {\n  worker.addEventListener('message', event => resolve(event.data), {\n    once: true,\n  });\n  worker.postMessage({ pixels, passes });\n});\nconst { bins, computeMs } = await result;\n```\n\n실습에서는 요청을 한 번에 하나만 보내고, 실제 러너에 오류 처리와 시간 제한을 붙였습니다. `postMessage()`가 돌려주는 값은 집계 결과가 아닙니다. 결과는 나중에 `message` 이벤트의 `data`로 받습니다.[7] 측정은 보내기 호출이 돌아오기까지와, 호출 시작부터 결과가 돌아오기까지로 나눴습니다. 복제 방식에서는 보내기 호출에 4.8 ms, 결과까지 183 ms가 걸렸고 그 구간의 긴 작업은 0건이었습니다. 보내기 호출 시간에는 실습의 응답 리스너를 거는 일도 들어갑니다. 반대로 결과까지의 시간에는 워커 내부 계산뿐 아니라 메시지를 주고받고 기다린 시간도 들어갑니다.\n\n계산을 옮기고 나면, 메인에 남아 있는 비용 중 하나가 픽셀을 보내는 일입니다.\n\n## 픽셀을 건네는 비용과 소유권을 함께 봅니다\n\n### 계산은 옮겼는데 보내기 호출이 오래 걸립니다\n\n앞 코드에서 입력은 구조화 복제(structured clone)로 건너갑니다. 메인과 워커가 각자 값을 갖도록 만드는 동작으로, 단순히 배열의 주소를 건네는 방식이 아닙니다.[8] 이미지 미리보기도 같은 바이트를 계속 써야 하면 원본을 남기는 편이 편합니다. 반대로 미리보기는 이미 별도로 만들었고 계산용 버퍼만 소비하면 된다면, 복제한 바이트를 하나 더 만들 이유가 없습니다.\n\n![복제 후에는 양쪽에 바이트가 남고, 이동 후에는 워커만 바이트를 소유한다](/figures/web-worker-buffer-flow.svg \"그림 2 · 이동을 고르면 보내는 쪽에서 원본 바이트를 더 이상 읽을 수 없습니다.\")\n\n이동 가능한 객체(Transferable)인 `ArrayBuffer`는 메모리 블록의 소유권을 넘길 수 있습니다.[3] 픽셀 배열 자체는 메시지에 두고, 두 번째 인자인 이동 목록에는 그 배열이 바라보는 버퍼를 넣습니다. 워커 쪽 코드는 복제로 받은 배열과 같은 방식으로 픽셀을 읽을 수 있습니다.[3]\n\n```js\n// 워커에서 계산하는 함수와 응답 형식은 그대로 둡니다.\nif (transfer) {\n  worker.postMessage({ pixels, passes }, [pixels.buffer]);\n} else {\n  worker.postMessage({ pixels, passes });\n}\nconst senderBytes = pixels.byteLength;\n```\n\n실습에서 복제한 뒤 보낸 쪽에 24 MiB가 남았고, 이동한 뒤에는 0 B로 찍혔습니다. 이동 방식의 보내기 호출은 0.1 ms였지만, 결과까지 걸린 시간은 191.6 ms로 이 측정에서는 복제 방식보다 짧지 않았습니다. 입력을 넘기는 비용과 계산을 마치기까지의 대기 시간은 따로 봐야 합니다. 옮기는 작업도 메시지 처리 자체를 생략하는 것은 아닙니다.[7][3]\n\n### 이동했더니 미리보기가 읽을 원본이 없어집니다\n\n버퍼가 분리되면 그 버퍼를 바라보는 다른 뷰도 같은 바이트를 계속 읽을 수 없습니다.[3] 미리보기와 집계가 원본을 같이 쓴다면 복제로 시작합니다. 일부 범위만 필요하고 원본을 유지해야 한다면 필요한 구간을 독립 버퍼로 복사한 뒤 그 버퍼만 이동시키고, 그 복사 비용까지 포함해 비교합니다. 이동 목록에 넣는 것만으로는 워커가 버퍼를 받지 못합니다. 버퍼에 접근할 수 있는 값도 메시지 본문에 넣어야 합니다.[7][3]\n\n### 함수처럼 호출하는데 여전히 복제 비용이 듭니다\n\n워커에 밝기 분포 외에 여러 계산을 추가하다 보면 작업명과 인자를 메시지로 묶고, 응답을 호출에 연결하는 코드가 늘어납니다. Comlink의 `expose`는 워커가 제공하는 객체를 공개하고 `wrap`은 메인에서 그 객체처럼 호출할 수 있는 프록시를 만듭니다. 실제로는 원격 프로시저 호출(RPC)이므로 결과는 비동기로 받습니다.[4]\n\n```js\n// rpc.worker.mjs\nimport * as Comlink from '../package/dist/esm/comlink.mjs';\nimport { histogram } from './histogram.mjs';\n\nComlink.expose({\n  measure(pixels, passes) {\n    const startedAt = performance.now();\n    const bins = histogram(pixels, passes);\n    return { bins, computeMs: performance.now() - startedAt };\n  },\n});\n```\n\n```js\n// main.mjs: 실습은 Comlink의 모듈 파일을 로컬에서 제공합니다.\nimport * as Comlink from '../package/dist/esm/comlink.mjs';\nconst rpcWorker = new Worker(\n  new URL('./rpc.worker.mjs', import.meta.url),\n  { type: 'module' },\n);\nconst remote = Comlink.wrap(rpcWorker);\nconst input = Comlink.transfer(pixels, [pixels.buffer]);\nconst { bins, computeMs } = await remote.measure(input, passes);\n```\n\nComlink도 기본은 인자와 반환값을 복제합니다. `Comlink.transfer`로 표시한 입력은 이동시키고, 작은 집계 결과는 복제로 받습니다.[4] 실습에서 보내기 호출은 0.2 ms, 결과까지 179 ms였고 보낸 쪽에는 0 B가 남았습니다. 이 값은 Comlink가 더 빠르다는 근거가 아닙니다. 두 경로 모두 버퍼를 이동시키고 호출 문법만 바꿉니다.\n\n### 사진을 빨리 바꾸면 이전 결과가 새 화면에 나타납니다\n\n사진 A를 집계하는 동안 B를 선택하면, B의 결과가 나오기 전에 A의 응답부터 화면에 반영될 수 있습니다. 요청을 보낼 때마다 식별자를 붙이고 화면이 기다리는 최신 식별자와 일치할 때만 그립니다. 들어오는 요청이 처리 속도보다 빠르면, 모든 중간 상태를 보낼지 아니면 대기 중인 요청을 최신 상태 하나로 합칠지도 정합니다. 이미 실행 중인 작업을 멈추는 것과 그 결과를 화면에서 무시하는 것은 별개입니다.\n\n화면을 닫을 때 `Comlink.releaseProxy`로 프록시 연결을 정리합니다.[4] 이 화면 전용 워커를 `terminate()`로 종료하면 진행 중인 작업도 바로 멈춥니다.[9] 호출부에서 기다리던 요청 역시 취소 상태로 바꿉니다.\n\n## 정리\n\n사진을 고를 때 화면 전체가 밀린다면, 먼저 메인 스레드의 기록에서 집계가 차지한 구간을 찾습니다. 집계 함수만 떼어 워커에 넣고 나서도 입력 준비, 복제, 응답 뒤 화면 갱신은 따로 확인합니다. 결과가 오는 시각이 비슷해도 그동안 사진을 바꾸거나 슬라이더를 움직일 수 있다면 이 변경에는 의미가 있습니다.\n\n| 기준 | 메인에서 직접 계산 | 워커 + 복제 | 워커 + 이동 | Comlink + 이동 |\n| --- | --- | --- | --- | --- |\n| 집계 위치 | 메인 | 워커 | 워커 | 워커 |\n| 보낸 쪽 입력 | 유지 | 유지 | 분리 | 분리 |\n| 입력 전달 | 없음 | 바이트 복제 | 소유권 이전 | 소유권 이전 |\n| 호출 코드 | 일반 함수 | 메시지와 응답 연결 | 메시지와 이동 목록 | 비동기 프록시 호출 |\n\n- 대상 기기에서 계산이 짧고 입력을 밀어내지 않는다면 메인에 둡니다. 한 번만 쓸 작은 작업에 워커 시작 비용과 메시지 처리를 더할 필요가 없을 수 있습니다.\n- 집계가 입력을 막고 메인에서도 픽셀을 계속 써야 한다면 워커와 복제를 고릅니다. 먼저 보내는 데이터에서 집계에 필요 없는 부분을 뺍니다.\n- 계산 전용 버퍼가 크고 보내기 호출이 병목이라면 이동을 고릅니다. 누가 그 바이트를 마지막으로 읽는지부터 확인합니다.\n- 같은 워커가 여러 메서드를 제공하고 메시지 연결 코드가 반복된다면 Comlink를 고릅니다. 버퍼 이동, 최신 요청 선별, 종료 처리는 여전히 설계합니다.",
+  "actions": [
+    "크롬 성능 패널에서 가장 큰 입력으로 작업을 재현하고 긴 작업의 호출 스택에서 계산 함수가 차지한 구간을 찾습니다.",
+    "같은 입력을 복제와 이동으로 각각 보내고, 보내기 호출 시간과 응답 시간, 보낸 쪽 버퍼 길이를 따로 적습니다.",
+    "사진을 연달아 바꿨을 때 늦은 응답이 현재 사진의 결과를 덮어쓰지 않는지 확인합니다."
+  ],
+  "sources": [
+    {
+      "id": 1,
+      "title": "PerformanceLongTaskTiming - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/PerformanceLongTaskTiming"
+    },
+    {
+      "id": 2,
+      "title": "Using Web Workers",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers"
+    },
+    {
+      "id": 3,
+      "title": "Transferable objects - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects"
+    },
+    {
+      "id": 4,
+      "title": "GitHub - GoogleChromeLabs/comlink: Comlink makes WebWorkers enjoyable.",
+      "publisher": "github.com",
+      "url": "https://github.com/GoogleChromeLabs/comlink"
+    },
+    {
+      "id": 5,
+      "title": "Performance features reference  |  Chrome DevTools  |  Chrome for Developers",
+      "publisher": "developer.chrome.com",
+      "url": "https://developer.chrome.com/docs/devtools/performance/reference?hl=en"
+    },
+    {
+      "id": 6,
+      "title": "Worker: Worker() constructor - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Worker/Worker"
+    },
+    {
+      "id": 7,
+      "title": "Worker: postMessage() method - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Worker/postMessage"
+    },
+    {
+      "id": 8,
+      "title": "The structured clone algorithm - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Structured_clone_algorithm"
+    },
+    {
+      "id": 9,
+      "title": "Worker: terminate() method - Web APIs | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Worker/terminate"
+    }
+  ]
+}
