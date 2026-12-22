@@ -1,0 +1,72 @@
+{
+  "slug": "2026-12-22-order-date-timezone-hydration",
+  "date": "2026-12-22",
+  "title": "새로고침하면 주문 날짜가 하루 바뀌는 이유",
+  "dek": "서버가 보낸 주문 내역에는 21일, 브라우저가 그린 내역에는 22일이 나옵니다. 같은 UTC 저장값에서 업무 날짜와 기기 날짜를 따로 계산하고, React의 첫 화면을 맞추는 방법을 비교합니다.",
+  "tags": [
+    "시간대",
+    "Intl",
+    "하이드레이션"
+  ],
+  "readingMinutes": 18,
+  "cover": {
+    "src": "/covers/2026-12-22-order-date-timezone-hydration.jpg",
+    "alt": "React 로고 옆 코드 창에 Intl.DateTimeFormat의 timeZone 옵션을 지정하는 예제가 보입니다.",
+    "style": "code"
+  },
+  "tldr": [
+    "`Date`는 한 순간을 나타내고, `toISOString()`은 그 순간을 UTC 문자열로 내보냅니다.[1][2]",
+    "`Intl.DateTimeFormat`에서 언어만 지정하면 시간대는 여전히 실행 환경의 기본값입니다.[3]",
+    "업무 날짜는 서버와 브라우저가 같은 시간대로 계산하고, 기기 날짜는 첫 출력이 일치한 뒤 브라우저에서 계산합니다.[3][4][5]"
+  ],
+  "body": "## 주문은 그대로인데 날짜만 바뀝니다\n\n주문 내역을 맡았다고 가정해 봅시다. 서울에서 자정을 넘겨 주문한 고객이 상세 화면을 새로고침합니다. 잠깐 전날 날짜가 보였다가 날짜가 바뀌지만, 주문이 접수된 시각은 그대로입니다. 아래는 서버를 UTC, 크롬을 서울 시간으로 맞춘 로컬 실습입니다.\n\n![UTC 서버 HTML과 서울 시간으로 설정한 크롬에서 기본값, 서울 고정, 기기 시간 표시를 비교한 화면. 기본값 행에서만 하이드레이션 불일치가 감지됩니다.](/figures/order-date-hydration-browser.png \"그림 1 · 같은 주문이라도 시간대를 생략한 행만 하이드레이션에서 불일치가 났습니다.\")\n\n이 화면에 다음 요구를 붙여 보겠습니다.\n\n- 주문 상세와 감사 로그에서 같은 접수 순간을 추적할 수 있어야 합니다.\n- 운영자 보고서는 어디에서 열어도 서울 자정을 기준으로 주문을 묶습니다.\n- 고객 주문 상세에는 고객 기기 시간으로 날짜를 보여 줍니다.\n- 새로고침 때는 서버 HTML과 브라우저의 첫 렌더링이 일치해야 합니다.\n\n스크린샷에서 첫째 줄과 셋째 줄은 모두 표시가 바뀝니다. 첫째 줄은 React가 기존 HTML에 연결하는 단계에서 불일치를 만났고, 셋째 줄은 같은 초기 문구로 연결한 뒤 날짜를 바꿨습니다. 이 차이를 이해하면 서버에서 날짜를 바로 써도 되는 화면과 기기 정보를 기다려야 하는 화면을 나눌 수 있습니다.[4][5]\n\n## 저장할 순간과 화면에 보여 줄 날짜를 나눕니다\n\n주문 접수 시각은 한 순간(instant)입니다. JavaScript의 `Date`는 그 순간을 타임스탬프로 표현하며 원래 입력에 들어 있던 시간대를 객체에 보관하지 않습니다.[1] API에서는 주문 순간을 `Z`로 끝나는 UTC 문자열로 주고받기로 합니다. `toISOString()`은 문자열을 UTC로 내보냅니다.[2] 데이터베이스에 문자열을 저장하라는 뜻은 아닙니다. 저장소가 순간을 표현하는 타입을 제공한다면 그 타입을 쓰고, API로 내보낼 때 형식을 맞추면 됩니다.\n\n주문 접수 화면에서 받은 값에 UTC 오프셋이 붙어 있다면 파싱 결과를 그대로 정규화합니다. 아래 입력은 실습에서 임의로 고정한 접수 시각입니다.\n\n```js\nconst instant = new Date('2026-12-22T00:05:00+09:00');\nconsole.log('UTC 저장값:', instant.toISOString());\n// UTC 저장값: 2026-12-21T15:05:00.000Z\n```\n\nUTC로 내보낸 문자열의 날짜만 보면 21일입니다. 서울에서 주문한 고객에게는 22일입니다. 보고서도 서울을 기준으로 삼지만, 개인 내역은 기기 시간대가 달라지면 다른 날짜를 보여 줄 수 있습니다. 두 화면이 우연히 같은 숫자를 보여 줘도 기준까지 같은 것은 아닙니다.\n\n![하나의 UTC 주문 시각이 서울 기준 업무 날짜 키와 기기 기준 화면 표시로 나뉘는 도식](/figures/order-date-timezone-flow.svg \"그림 2 · 원본 순간은 하나지만 보고서의 날짜 키와 고객 화면의 표시 문구는 따로 계산합니다.\")\n\n### 달력에서 고른 날짜가 전날로 보입니다\n\n주문 시각과 달리 휴무일이나 정산 기준일은 시·분 없이 성립하는 달력 날짜입니다. 그런 값을 UTC 순간으로 바꿔 넘기면 표시할 때 다시 시간대 변환을 받습니다. JavaScript가 오프셋 없는 날짜 전용 문자열을 UTC로, 오프셋 없는 날짜·시간 문자열을 환경의 로컬 시간으로 해석하기 때문에 생길 수 있는 차이입니다.[1]\n\n```js\nconsole.log('날짜만 파싱한 시각:', new Date('2026-12-22').toISOString());\n// 날짜만 파싱한 시각: 2026-12-22T00:00:00.000Z\n```\n\n실습에서는 이 값을 로스앤젤레스 시간으로 표시하니 `2026년 12월 21일`이 나왔습니다. 휴무일에는 `holidayDate: '2026-12-22'`, 주문 순간에는 `createdAt`처럼 뜻이 다른 필드를 두고 서로 다른 형식으로 검증합니다. 주문 순간을 받는 API라면 날짜만 있거나 오프셋이 빠진 입력을 받아 임의로 보정하지 않습니다. 이 구분이 끝나야 서버와 브라우저에서 어떤 날짜를 표시할지 정할 수 있습니다.\n\n## 첫 화면이 다르면 시간대 옵션부터 확인합니다\n\n언어 및 지역 설정(로캘)은 날짜를 어떤 말과 순서로 적을지 정하고, 시간대는 같은 순간을 어느 날과 시각으로 읽을지 정합니다. JavaScript의 날짜 포맷터인 `Intl.DateTimeFormat`은 이 둘을 따로 받습니다. `timeZone`을 생략하면 실행 환경의 기본 시간대를 씁니다.[3]\n\n주문 상세에서 한국어로 날짜를 표시하려고 다음처럼 로캘만 지정했다고 해 봅시다. 서버와 브라우저가 같은 함수와 같은 주문값을 받아도 기본 시간대가 다르면 결과가 달라집니다.\n\n```js\nconst createdAt = '2026-12-21T15:05:00.000Z';\nconst labelOptions = {\n  year: 'numeric', month: 'long', day: 'numeric',\n};\n\nfunction defaultDateLabel(value) {\n  return new Intl.DateTimeFormat('ko-KR', labelOptions)\n    .format(new Date(value));\n}\n\nconsole.log('기본 날짜:', defaultDateLabel(createdAt));\n// TZ=UTC        → 기본 날짜: 2026년 12월 21일\n// TZ=Asia/Seoul → 기본 날짜: 2026년 12월 22일\n```\n\n### 새로고침할 때만 React 불일치가 납니다\n\n하이드레이션(hydration)은 브라우저에서 React를 서버가 만든 HTML에 연결하는 과정입니다. React의 `hydrateRoot`는 서버 출력과 브라우저의 첫 출력이 같다고 전제합니다.[4] 이 예제의 서버 HTML은 21일이고, 브라우저는 같은 자리에서 처음부터 22일을 계산했습니다. 실습에서는 첫째 줄에서만 `onRecoverableError`가 호출됐고, 브라우저의 최종 화면은 22일이었습니다. 이 콜백은 React가 오류에서 자동으로 복구할 때 호출됩니다.[4]\n\n최종 화면만 보면 처음부터 22일이었는지 복구 후 22일이 됐는지 구분하기 어렵습니다. 우선 네트워크 응답의 HTML과 자바스크립트 실행 후 요소의 텍스트를 따로 비교합니다. 서버와 브라우저가 실제로 적용한 시간대는 포맷터의 `resolvedOptions()`로 확인할 수 있습니다.[6] `suppressHydrationWarning`은 불가피한 차이에 한해 쓰는 예외입니다. React 문서는 이 옵션으로 경고를 숨겨도 불일치한 텍스트를 고쳐 주지 않는다고 설명합니다.[4]\n\n### 해외에서 접속해도 같은 업무 날짜가 필요합니다\n\n운영자 화면이라면 기기 설정을 읽을 필요가 없습니다. 서버와 클라이언트가 같은 로캘·시간대·포맷 옵션을 받도록 합니다. 아래 함수는 앞의 `labelOptions`를 그대로 쓰고 호출부에서 업무 기준 시간대를 받습니다.\n\n```jsx\nfunction dateLabel(value, timeZone) {\n  return new Intl.DateTimeFormat('ko-KR', {\n    ...labelOptions,\n    timeZone,\n  }).format(new Date(value));\n}\n\nfunction ReportTime({ value, timeZone }) {\n  return <time dateTime={value}>{dateLabel(value, timeZone)}</time>;\n}\n\n// 서버와 브라우저에 같은 value, 같은 timeZone 전달\n<ReportTime value={createdAt} timeZone=\"Asia/Seoul\" />\n```\n\n```text\nfixed: 2026년 12월 22일 → 2026년 12월 22일 | 불일치 없음\n```\n\n실습에서 확인한 것은 이 입력과 실행 환경에서 첫 텍스트가 일치했다는 점입니다. 다른 실행 환경까지 첫 문구를 동일하게 보장해야 하는 화면이라면 서버가 만든 표시 문자열을 초기 데이터로 함께 전달하고, 브라우저 첫 렌더링에서는 재계산 없이 그 문자열을 씁니다. 동일 출력을 확인하는 기준은 옵션이 같아 보이는지가 아니라 실제 텍스트가 같은지입니다.[4] 고객 화면은 기기 시간대가 필요하므로, 서버가 그 값을 모르는 경우에 갈라집니다.\n\n## 서버가 기기 시간대를 모를 때는 첫 렌더링을 맞춥니다\n\n고객이 자기 기기 기준 날짜를 보기로 했다면 서버가 임의로 서울 날짜를 정답처럼 보여 주지 않습니다. 서버와 브라우저 모두 같은 안내 문구로 시작한 뒤 브라우저가 기기 시간대를 읽어 날짜를 표시합니다. React의 `useEffect`는 서버 렌더링 중에는 실행되지 않습니다.[5]\n\n```jsx\nimport React, { useEffect, useState } from 'react';\n\nfunction DeviceTime({ value }) {\n  const [timeZone, setTimeZone] = useState(null);\n  useEffect(() => {\n    setTimeZone(new Intl.DateTimeFormat().resolvedOptions().timeZone);\n  }, []);\n  const label = timeZone ? dateLabel(value, timeZone) : '현지 날짜 확인 중';\n  return <time dateTime={value}>{label}</time>;\n}\n\n<DeviceTime value={createdAt} />\n```\n\n```text\ndevice: 현지 날짜 확인 중 → 2026년 12월 22일 | 불일치 없음\n```\n\n이 방식에서도 화면 문구는 바뀝니다. 차이는 브라우저의 첫 출력도 `현지 날짜 확인 중`이고, 날짜는 그다음 상태 갱신으로 나타난다는 데 있습니다. 날짜가 화면에서 가장 중요한 정보라면 안내 문구를 기다리는 비용이 큽니다. 그때는 기기 시간대 대신 계정에 저장한 표시 시간대를 첫 요청부터 쓸 수 있는지 살펴보고, 저장한 시간대와 기기 시간이 다르면 어느 쪽을 보여 주는지 화면에 밝힙니다.\n\n### 화면 날짜는 맞는데 일별 집계 건수가 다릅니다\n\n날짜 라벨만 고쳐 놓고 집계 코드가 UTC 문자열 앞부분으로 주문을 묶으면 서울 자정 직후 주문이 보고서 전날에 남습니다. 집계용 날짜 키는 표시 문자열의 구두점이나 배열 순서에 기대지 말고, 업무 기준 시간대에서 연·월·일을 꺼내 조립합니다. `formatToParts()`는 포맷 결과를 종류별 토큰으로 제공합니다.[7]\n\n```js\nfunction dayKey(value, timeZone) {\n  const parts = new Intl.DateTimeFormat('ko-KR', {\n    timeZone, calendar: 'gregory', numberingSystem: 'latn',\n    year: 'numeric', month: '2-digit', day: '2-digit',\n  }).formatToParts(new Date(value));\n  const dateParts = Object.fromEntries(\n    parts.map(({ type, value }) => [type, value]),\n  );\n  return [dateParts.year.padStart(4, '0'), dateParts.month, dateParts.day]\n    .join('-');\n}\n```\n\n아래는 서울 자정의 직전·정각·직후를 넣은 출력입니다. Node를 UTC로 띄웠을 때와 서울 시간으로 띄웠을 때 모두 같았습니다.\n\n```text\n2026-12-21T14:59:59.999Z → 2026-12-21\n2026-12-21T15:00:00.000Z → 2026-12-22\n2026-12-21T15:00:00.001Z → 2026-12-22\n```\n\n이 키는 실습처럼 그레고리력의 일반적인 양력 업무 날짜를 묶을 때 씁니다. 개별 주문이 언제 들어왔는지 비교하거나 정렬할 때는 날짜 키 대신 원본 순간을 씁니다. 보고서 조회가 서버에서 이뤄진다면 서버가 같은 업무 시간대에서 날짜 경계를 계산하고, 시작 시각은 포함하고 다음 날 시작 시각은 제외하도록 쿼리를 맞춥니다. 지역에 따라 일광 절약 시간이나 과거 규칙 때문에 오프셋이 달라질 수 있으니 임의의 고정 오프셋을 더해 날짜를 구하지 않습니다.[1]\n\n## 정리\n\n새로고침 직후 21일이 보였다고 주문 시각을 22일로 수정하면 안 됩니다. 저장된 순간이 맞는지 확인한 뒤 운영자 보고서의 하루와 고객 화면의 하루를 각각 정의합니다. React가 붙는 자리에서는 **그 기준으로 만든 첫 출력**도 확인합니다.\n\n| 기준 | 동일한 시간대로 바로 표시 | 연결 후 기기 시간대 적용 |\n| --- | --- | --- |\n| 어울리는 화면 | 정산·운영 보고서, 계정 시간대가 확정된 화면 | 기기 시간대가 기준인 주문 상세 |\n| 서버 HTML | 업무·계정 기준 날짜 | 안내 문구 또는 기준을 밝힌 대체값 |\n| 브라우저 첫 출력 | 같은 시간대·설정으로 계산하거나 서버 문구 재사용 | 서버 안내 문구를 그대로 사용 |\n| 감수할 점 | 기준 시간대를 전달하고 표시 문구가 같은지 검증 | 자바스크립트 실행 후 날짜가 나타남 |\n\n- 주문이 어느 영업일에 속하느냐가 중요하다면 서버에서 업무 시간대로 날짜 키와 조회 범위를 정합니다.\n- 사용자 기기로 옮겨 다닐 때마다 현지 날짜가 바뀌어야 한다면 첫 출력을 맞춘 뒤 브라우저에서 계산합니다.\n- 애초에 시각이 없는 입력이라면 UTC로 바꾸지 않고 달력 날짜로 다룹니다.",
+  "actions": [
+    "주문 API에서 발생 시각과 업무 날짜 필드를 찾아 각각 오프셋이 있는 순간과 날짜 전용 값으로 구분합니다.",
+    "서버는 UTC, 브라우저는 서울 시간으로 놓고 자정 직전·정각·직후 주문의 날짜 키와 첫 HTML을 비교합니다.",
+    "날짜를 고치는 배포에서는 최종 화면뿐 아니라 하이드레이션 오류 콜백도 확인합니다."
+  ],
+  "sources": [
+    {
+      "id": 1,
+      "title": "Date - JavaScript | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date"
+    },
+    {
+      "id": 2,
+      "title": "Date.prototype.toISOString() - JavaScript | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toISOString"
+    },
+    {
+      "id": 3,
+      "title": "Intl.DateTimeFormat() constructor",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat"
+    },
+    {
+      "id": 4,
+      "title": "hydrateRoot – React",
+      "publisher": "react.dev",
+      "url": "https://react.dev/reference/react-dom/client/hydrateRoot"
+    },
+    {
+      "id": 5,
+      "title": "useEffect – React",
+      "publisher": "react.dev",
+      "url": "https://react.dev/reference/react/useEffect"
+    },
+    {
+      "id": 6,
+      "title": "Intl.DateTimeFormat - JavaScript | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat"
+    },
+    {
+      "id": 7,
+      "title": "Intl.DateTimeFormat.prototype.formatToParts() - JavaScript | MDN",
+      "publisher": "MDN",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/formatToParts"
+    }
+  ]
+}

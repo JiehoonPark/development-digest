@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="416" viewBox="0 0 900 416" role="img" aria-labelledby="title desc">
+  <title id="title">UTC 저장값에서 화면 표시와 업무 날짜가 갈라지는 지점</title>
+  <desc id="desc">주문 시각은 한 번 저장한다. 보고서는 서울 시간대의 날짜 키를 쓰고, 개인 내역의 날짜 라벨에는 기기의 시간대를 쓴다.</desc>
+  <rect width="900" height="416" rx="18" fill="#f4f1ea"/>
+  <g font-family="system-ui, Apple SD Gothic Neo, sans-serif">
+    <text x="36" y="47" fill="#1d1d1f" font-size="28" font-weight="700">저장값은 하나, 날짜를 계산하는 기준은 둘</text>
+    <path d="M450 162v28H234v31m216-31h216v31" fill="none" stroke="#a64d31" stroke-width="2.5"/>
+    <path d="m228 215 6 8 6-8m420 0 6 8 6-8" fill="none" stroke="#a64d31" stroke-width="2.5"/>
+    <rect x="224" y="75" width="452" height="87" rx="10" fill="#fcfaf6" stroke="#d8d3c8"/>
+    <text x="450" y="107" text-anchor="middle" font-size="19" fill="#6b6760">저장 · 주문이 발생한 순간</text>
+    <text x="450" y="142" text-anchor="middle" font-size="24" font-weight="700" fill="#1d1d1f">2026-12-21T15:05:00.000Z</text>
+    <rect x="36" y="225" width="396" height="143" rx="10" fill="#fcfaf6" stroke="#d8d3c8"/>
+    <rect x="468" y="225" width="396" height="143" rx="10" fill="#fcfaf6" stroke="#d8d3c8"/>
+    <g font-size="23" font-weight="700" fill="#1d1d1f">
+      <text x="58" y="265">업무 집계 · 서울 시간</text>
+      <text x="490" y="265">개인 내역 · 기기 시간</text>
+    </g>
+    <g font-size="20" fill="#6b6760">
+      <text x="58" y="303">시간대: Asia/Seoul</text>
+      <text x="490" y="303">이 실습의 기기: Asia/Seoul</text>
+    </g>
+    <g font-size="22" font-weight="650" fill="#a64d31">
+      <text x="58" y="339">날짜 키: 2026-12-22</text>
+      <text x="490" y="339">화면: 2026년 12월 22일</text>
+    </g>
+    <text x="450" y="398" text-anchor="middle" font-size="19" fill="#6b6760">기기가 다른 시간대로 바뀌어도 서울 업무 날짜는 그대로입니다.</text>
+  </g>
+</svg>
