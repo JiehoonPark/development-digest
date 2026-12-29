@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="424" viewBox="0 0 900 424" role="img" aria-labelledby="title desc">
+  <title id="title">에이전트 도구 실행 전후의 검사</title>
+  <desc id="desc">Bash는 실행 전 검사에서 막을 수 있다. 파일 수정이 끝나고 도는 사후 검사는 진단을 돌려주지만 파일을 되돌리지 않는다.</desc>
+  <defs><marker id="next" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1l7 4-7 4" fill="none" stroke="#6b6760" stroke-width="1.4" stroke-linecap="round"/></marker></defs>
+  <rect width="900" height="424" fill="#f4f1ea"/>
+  <g font-family="sans-serif" fill="#1d1d1f">
+    <text x="42" y="54" font-size="29" font-weight="700">훅이 실패했을 때, 도구는 이미 실행됐을까?</text>
+    <path d="M42 76H858M42 232H858" stroke="#d8d3c8" stroke-width="2"/>
+    <text x="42" y="112" font-size="21" font-weight="700" fill="#a64d31">실행 전 · Bash</text>
+    <text x="42" y="266" font-size="21" font-weight="700" fill="#a64d31">실행 후 · Edit / Write</text>
+    <g fill="#fffaf1" stroke="#d8d3c8" stroke-width="2">
+      <rect x="42" y="129" width="214" height="66" rx="8"/>
+      <rect x="315" y="129" width="238" height="66" rx="8"/>
+      <rect x="612" y="129" width="246" height="66" rx="8"/>
+      <rect x="42" y="285" width="214" height="66" rx="8"/>
+      <rect x="315" y="285" width="238" height="66" rx="8"/>
+      <rect x="612" y="285" width="246" height="66" rx="8"/>
+    </g>
+    <g stroke="#6b6760" stroke-width="2" marker-end="url(#next)">
+      <path d="M268 162h33"/><path d="M565 162h33"/><path d="M268 318h33"/><path d="M565 318h33"/>
+    </g>
+    <g text-anchor="middle" font-size="21" font-weight="700">
+      <text x="149" y="169">명령 실행 요청</text><text x="434" y="169">PreToolUse</text><text x="735" y="169">종료 2 → 실행 차단</text>
+      <text x="149" y="325">파일 수정 완료</text><text x="434" y="325">PostToolUse</text><text x="735" y="325">종료 2 → 진단 전달</text>
+    </g>
+    <g fill="#6b6760" font-size="18">
+      <text x="315" y="217">입력 JSON에서 명령을 읽음</text>
+      <text x="315" y="380">입력 JSON에서 경로를 읽음</text>
+      <text x="612" y="380">저장된 수정은 그대로 남음</text>
+    </g>
+  </g>
+</svg>
