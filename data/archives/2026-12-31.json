@@ -1,0 +1,250 @@
+{
+  "date": "2026-12-31",
+  "sections": [
+    {
+      "category": "hot",
+      "items": [
+        {
+          "title": "Ladybird is now available for Windows",
+          "titleKo": "Ladybird 브라우저, Windows 알파 버전 공개",
+          "summary": "독립 브라우저 엔진 Ladybird가 버전 2026.53.0부터 Windows 알파를 공식 제공합니다. macOS·Linux와 동일한 엔진을 쓰는 네이티브 빌드로, Direct3D 렌더링과 GPU 비디오 디코딩, 샌드박스, 자동 업데이트를 지원하지만 현재 x64 전용이며 알파 단계라 보안은 보장되지 않습니다.",
+          "keyPoints": [
+            "Ladybird 2026.53.0부터 Windows용 네이티브 빌드가 제공되며 macOS·Linux와 동일한 엔진을 사용합니다.",
+            "Direct3D 렌더링, GPU 비디오 디코딩, 샌드박스 실행, 맞춤법 검사 등 Windows 서비스 통합, 자동 업데이트 기능을 갖췄고 x64 PC만 지원합니다.",
+            "세 플랫폼 중 가장 늦게 출시된 만큼 버그가 더 많을 수 있어, 앱 내 사이트 신고와 크래시 리포트 전송 기능으로 피드백을 수집합니다.",
+            "알파 단계라 보안은 보장되지 않으며, 취약점 발견 시 제보를 요청하고 있습니다."
+          ],
+          "whyItMatters": "Chromium·WebKit·Gecko에 의존하지 않는 독립 브라우저 엔진이 Windows까지 플랫폼을 확장했다는 점에서, 웹 표준 호환성과 엔진 다양성에 관심 있는 프론트엔드 개발자가 주목할 만한 소식입니다.",
+          "article": "# Ladybird 브라우저, 드디어 Windows에서도 만나볼 수 있습니다\n\n독립 브라우저 엔진을 표방하는 Ladybird가 Windows용 알파 버전을 공개했습니다. 그동안 macOS와 Linux에서만 체험할 수 있었던 Ladybird를 이제 Windows PC에서도 직접 써볼 수 있게 됐는데요, Andreas Kling이 공식 블로그를 통해 이번 릴리스의 배경과 기술적 특징을 설명했습니다.\n\n## 원래 계획보다 앞당겨진 출시\n\nLadybird 팀은 당초 Windows 지원을 훨씬 나중에 진행할 계획이었다고 합니다. 하지만 사용자들의 요청이 끊이지 않자 우선순위를 높여 작업을 서둘렀고, 그 결과물이 버전 **2026.53.0**부터 제공되는 Windows 알파입니다. 지금 바로 다운로드해서 사용해볼 수 있습니다.\n\n## macOS·Linux와 동일한 엔진, 네이티브 Windows 빌드\n\n이번 Windows 버전은 크로스 플랫폼 래퍼가 아니라 네이티브 빌드로, macOS와 Linux에서 쓰이는 것과 동일한 엔진을 그대로 사용합니다. 구체적인 기술 구현은 다음과 같습니다.\n\n- **렌더링**: 페이지를 Direct3D로 그립니다.\n- **비디오 디코딩**: GPU에서 처리합니다.\n- **샌드박스**: 웹 콘텐츠는 샌드박스 환경에서 실행됩니다.\n- **OS 통합**: 맞춤법 검사, 미디어 컨트롤 등 Windows의 여러 시스템 서비스와 연동됩니다.\n- **자동 업데이트**: 새 버전이 나오면 Ladybird가 직접 다운로드하고 설치해줍니다.\n\n현재는 x64 PC만 지원하며, ARM 등 다른 아키텍처 지원은 아직 제공되지 않습니다.\n\n## 가장 어린 플랫폼이라 버그가 더 많을 수 있습니다\n\nWindows 버전은 세 플랫폼(macOS, Linux, Windows) 중 가장 늦게 합류한 만큼, 다른 두 플랫폼에서는 없는 버그를 만날 가능성이 더 높다고 팀은 솔직하게 밝히고 있습니다. 이를 보완하기 위해 사용자 피드백 체계도 함께 마련했습니다.\n\n- 브라우저 내부에서 깨진 사이트를 바로 신고할 수 있습니다.\n- 크래시가 발생하면 크래시 리포트를 직접 읽어본 뒤, 전송 여부를 사용자가 선택할 수 있습니다.\n\n실제로 알파 출시 첫 달 동안 접수된 리포트들이 많은 문제를 해결하는 데 도움이 됐다고 합니다. Windows PC의 하드웨어·소프트웨어 조합이 워낙 다양해서, 팀이 자체적으로 테스트할 수 있는 범위를 넘어선다는 점도 이런 사용자 리포트가 중요한 이유로 꼽힙니다.\n\n## 보안은 아직 보장하지 않습니다\n\n이전 플랫폼 출시 때와 마찬가지로, 팀은 알파 단계에서 보안에 대해 어떠한 보장도 하지 않는다고 명시하고 있습니다. 만약 Windows용 Ladybird에서 보안 취약점을 발견해 침투에 성공했다면, 수정할 수 있도록 알려달라고 당부하고 있습니다.\n\n## 정리\n\n- Ladybird 2026.53.0부터 Windows 알파 버전이 공식 제공되며, macOS·Linux와 동일한 엔진을 쓰는 네이티브 빌드입니다.\n- Direct3D 렌더링, GPU 비디오 디코딩, 샌드박스 실행, Windows 서비스 통합(맞춤법 검사·미디어 컨트롤), 자동 업데이트 기능을 갖췄지만 현재는 x64 전용입니다.\n- 가장 늦게 합류한 플랫폼이라 버그가 더 있을 수 있으며, 앱 내 사이트 신고와 크래시 리포트 전송 기능으로 사용자 피드백을 적극 수집하고 있습니다.\n- 알파 단계이므로 보안은 보장되지 않으며, 취약점 발견 시 제보를 요청하고 있습니다.\n- 독립 브라우저 엔진 프로젝트인 만큼, Chromium·WebKit·Gecko 외에 새로운 선택지를 원하는 개발자라면 가볍게 설치해볼 만한 시점입니다.",
+          "url": "https://ladybird.org/posts/windows-alpha/",
+          "sourceName": "Hacker News (Top)",
+          "engagement": 971,
+          "contentType": "discussion",
+          "labels": [
+            "frontend",
+            "general"
+          ],
+          "relevance": 60,
+          "isTopicPrimary": true,
+          "slug": "ladybird-is-now-available-for-windows",
+          "fullContent": "Andreas Kling —\nWed, 30 Dec 2026 Ladybird is now available for Windows Hello friends! The Ladybird alpha is now available for Windows. You can download it today, starting with version 2026.53.0.\nWe were originally going to do this much later. But so many of you kept asking for it that we made it a priority, and here we are. :^)\nThis is a native Windows build, with the same engine as on macOS and Linux. It draws pages with Direct3D, decodes video on the GPU, and runs web content in a sandbox. It integrates with various Windows services like spell checking and media controls, etc. When there’s a new version, Ladybird can download and install it for you. For now, it’s for x64 PCs only.\nOur Windows version is the youngest of the three, so expect some bugs that macOS and Linux don’t have. Please tell us when you find one! You can report a broken site from inside the browser, and after a crash, you can read the crash report and decide whether to send it. Reports from the first month of the alpha have helped us fix a lot of problems, and there are far more kinds of Windows PCs out there than we could ever test ourselves.\nAs before, we make no promises about security in the alpha. If you break into Ladybird on Windows, please tell us how so we can fix it.\nThank you to our sponsors and donors, who make it possible for us to work on this full-time, and to everyone who has been testing the alpha and sending us reports.\nI’m really happy that many more of you can now try Ladybird. We have a lot of work ahead of us on Windows, and we’re looking forward to your feedback!",
+          "category": "hot",
+          "publishedAt": "2026-12-30T16:50:14.000Z",
+          "language": "en",
+          "tags": [
+            "hackernews"
+          ]
+        }
+      ]
+    },
+    {
+      "category": "tech",
+      "items": [
+        {
+          "title": "Card skimmer hiding inside an icon as an invisible 1px image",
+          "titleKo": "1px 투명 이미지로 숨겨진 카드 스키머",
+          "summary": "보안 연구자 Scott Helme가 1픽셀 투명 이미지 내부에 숨겨진 카드 스키머(카드 정보 탈취 악성 코드)를 발견했습니다. 웹사이트에서 감지하기 어려운 방식으로 사용자의 결제 정보를 탈취하는 공격 기법입니다.",
+          "keyPoints": [
+            "1px 크기의 투명 이미지를 이용해 카드 스키머 코드를 숨김",
+            "시각적으로 감지되지 않아 보안 검사를 우회하기 용이"
+          ],
+          "whyItMatters": "웹 개발자와 보안 담당자는 이러한 신종 공격 기법을 이해하고 결제 페이지 보안을 강화해야 합니다.",
+          "url": "https://twitter.com/Scott_Helme/status/2138230239595503641",
+          "sourceName": "Hacker News (Top)",
+          "engagement": 56,
+          "contentType": "discussion",
+          "labels": [
+            "frontend"
+          ],
+          "relevance": 75,
+          "topicId": "web-security",
+          "isTopicPrimary": true,
+          "relatedCount": 1,
+          "slug": "card-skimmer-hiding-inside-an-icon-as-an-invisible-1px-image",
+          "category": "tech",
+          "publishedAt": "2026-12-30T18:58:40.000Z",
+          "language": "en",
+          "tags": [
+            "hackernews"
+          ]
+        },
+        {
+          "title": "Building Production RAG Systems with Human-in-the-Loop Controls",
+          "titleKo": "프로덕션 RAG 시스템, AI가 멋대로 행동하지 못하게 막는 법",
+          "summary": "헬스케어·보험처럼 실수가 치명적인 도메인에서 AI 시스템을 만들 때 진짜 과제는 모델을 똑똑하게 만드는 게 아니라 멋대로 추측하지 못하게 막는 것입니다. 저자는 MedEx, Megatron CRM 등을 만들며 LLM은 '제안'만 하고 결정론적 규칙 엔진과 사람의 승인을 거쳐야만 실제 액션이 실행되도록 설계한 경험을 공유합니다. 생성과 실행의 분리, 구조화된 규칙 기반 검증, 빠른 승인 UI, 불변 감사 로그가 핵심 장치입니다.",
+          "keyPoints": [
+            "LLM 출력과 시스템 쓰기 액션 사이에 결정론적 규칙 엔진을 두어 환각으로 인한 데이터 손상을 막아야 한다",
+            "승인 큐를 통한 human-in-the-loop 구조는 자율 AI 에이전트를 한 번의 클릭으로 신뢰 가능한 비서로 바꿔준다",
+            "구조화된 로컬 데이터베이스와 엄격한 감사 추적에 AI 응답을 근거(grounding)시키면 엔터프라이즈 워크플로에서의 맹목적 추측을 없앨 수 있다",
+            "승인 UI는 수동 작업보다 빨라야 하며, 그렇지 않으면 사용자가 안전장치를 우회하게 된다",
+            "멀티 프로바이더 페일오버 체인으로 모델 장애 시에도 동일한 그라운딩 제약을 유지해야 한다"
+          ],
+          "whyItMatters": "AI 기능을 프로덕션에 탑재하는 프론트엔드/풀스택 개발자에게, 생성 결과를 바로 실행하지 않고 검증·승인 레이어를 거치게 설계하는 패턴은 신뢰할 수 있는 AI 제품을 만드는 핵심 실무 지침이 된다.",
+          "article": "# 프로덕션 RAG 시스템, AI가 멋대로 행동하지 못하게 막는 법\n\n헬스케어나 보험처럼 실수 하나가 치명적인 결과로 이어지는 도메인에서 AI 시스템을 만들 때 진짜 어려운 과제는 \"모델을 똑똑하게 만드는 것\"이 아닙니다. \"모델이 추측하지 못하게 막는 것\"입니다. MedEx(의료 보험 청구 처리 플랫폼)와 Megatron CRM 같은 서비스를 만들어온 경험을 바탕으로, LLM을 안전하게 운영하려면 프롬프트 엔지니어링만으로는 부족하다는 걸 배웠습니다. 명확한 하드 바운더리, 엄격한 검증, 그리고 사람이 개입하는 체크포인트(human-in-the-loop)가 반드시 필요합니다. 이 글에서는 추론 능력이 뛰어난 모델과 결정론적(deterministic) 소프트웨어 엔지니어링의 안전성을 결합한 프로덕션 RAG(Retrieval-Augmented Generation) 시스템과 AI 워크플로를 어떻게 설계했는지 소개합니다.\n\n## 프로덕션 환경에서 LLM의 \"추측\"을 어떻게 막을까\n\n신뢰할 수 있는 RAG나 AI 액션 파이프라인의 핵심 아키텍처는 \"생성(generation)\"과 \"실행(execution)\"을 철저히 분리하는 데 있습니다. LLM은 제안(propose)만 해야 하고, 절대 직접 처리(dispose)해서는 안 됩니다. 트레이딩 자문을 제공하는 Megatron Trade Advisor에서 모델이 거래를 제안하면 결정론적 리스크 규칙이 포지션 크기를 계산하는 경우든, 복잡한 보험 청구를 처리하는 MedEx의 경우든 패턴은 동일합니다.\n\n```\nHospital -> MedEx API: claim (FHIR R4)\nMedEx API -> Rules engine: payer rules\nRules engine -> LLM: context & document\nLLM -> Approval queue: proposed action\nHuman -> System: one-click approval\n```\n\n모델은 구조화된 데이터를 읽고, 벡터 데이터베이스를 조회해 청구 심사 권고안이나 초안 제안 같은 구조화된 페이로드를 생성합니다. 하지만 이 페이로드는 데이터베이스나 외부 API에 바로 실행되지 않고 승인 큐(approval queue)로 먼저 들어갑니다.\n\nMegatron CRM에서는 30분마다 자동화된 워커가 실행되면서 받은편지함을 스캔하고, 모든 딜(deal)을 다시 스코어링한 뒤 작성된 후속 메일 초안을 승인 큐에 넣습니다. 사람 운영자가 이 브리핑을 검토하고 한 번 클릭하면, 그제서야 브랜드화된 제안서나 이메일이 발송됩니다.\n\n## 엔터프라이즈 RAG에서 구조화된 검증이 하는 역할\n\n비정형 문서 검색만으로는 절반의 성공일 뿐입니다. 헬스케어나 금융 같은 도메인에서는 검색된 텍스트를 엄격하게 버전 관리되는 비즈니스 규칙과 반드시 교차 검증해야 합니다. MedEx에서는 FHIR R4 데이터 교환을 통해 청구 건을 보험사(payer)의 자체 보장 규칙과 대조합니다.\n\nLLM이 정책 문서를 검색해 관련 조항을 추출하더라도, 최종적인 보장 범위 판단은 모델과 나란히 돌아가는 결정론적 규칙 엔진에 맡깁니다. 이런 하이브리드 접근 방식 덕분에 모델이 텍스트의 뉘앙스를 잘못 해석하더라도, 시스템 레벨의 제약 조건이 그 논리적 오류를 가입자나 병원 수납 창구에 도달하기 전에 걸러냅니다.\n\n더 나아가, 모든 AI 응답은 반드시 검색된 레코드에 엄격히 근거(grounding)해야 합니다. Adigwe Mail 같은 프로젝트에서는 엄격한 시스템 프롬프트와 멀티 프로바이더 페일오버 체인을 사용해, 1차 모델이 실패하거나 드리프트가 발생해도 폴백 모델이 동일한 그라운딩 제약을 그대로 따르도록 보장합니다.\n\n## 효과적인 사람 승인 워크플로 만들기\n\nhuman-in-the-loop 제어 메커니즘을 구축하려면 검토 과정이 지루하지 않고 빠르게 느껴지도록 UI를 설계해야 합니다. AI 제안을 검토하는 데 수동으로 작업하는 것보다 더 오랜 시간이 걸린다면, 사용자는 안전장치를 그냥 우회해버릴 것입니다.\n\n내부 CRM과 거래 도구에서는 AI가 하려는 작업을 diff 스타일로 명확하게 보여주는 인터페이스를 사용합니다. 예를 들어 견적서를 브랜드화된 PDF 제안서로 변환할 때, 사용자는 모델이 미리 채워 넣은 가격, 부가세, 결제 플랜을 확인할 수 있습니다. 버튼 한 번만 누르면 발송이 승인되고, 백엔드가 문서를 생성해 전송합니다.\n\n```python\n# Simplified example of an approval-gated AI action queue\ndef queue_ai_proposal(tenant_id, proposed_action):\n# Ensure the model never executes directly\nassert proposed_action.type in [\"send_email\", \"update_claim\", \"generate_proposal\"]\ndb.approval_queue.insert({\n\"tenant_id\": tenant_id,\n\"payload\": proposed_action.dict(),\n\"status\": \"pending_human_review\",\n\"created_at\": datetime.utcnow()\n})\n```\n\n이 경계를 데이터베이스 스키마 레벨에서 강제합니다. 큐에 들어간 레코드는 반드시 인증된 사용자에 의해 \"pending\"에서 \"approved\"로 명시적인 상태 변경이 일어나야 하는데요, 이 구조 덕분에 자율 에이전트가 제멋대로 폭주할 위험을 없앨 수 있습니다.\n\n## 배운 점\n\n실제 비즈니스 운영을 위한 AI 시스템을 만들면서 겸손함을 배웠습니다. 아무리 정교한 신경망이라도 결국은 확률적 텍스트 예측기일 뿐입니다. 실제 비즈니스는 결정론적 보장, 예측 가능한 데이터베이스, 명확한 감사 추적(audit trail) 위에서 돌아갑니다. LLM을 자율적인 의사결정자가 아니라 고속 제안 엔진으로 취급함으로써, 환자 기록이나 인보이스, 금융 포트폴리오를 사용자가 실제로 신뢰할 수 있는 AI 기능으로 출시할 수 있었습니다.\n\n**LLM이 직접 액션을 실행하면 안 되는 이유는?**\nLLM은 확률적 모델이기 때문에 환각(hallucination)을 일으키거나 엣지 케이스를 잘못 해석할 수 있습니다. 결정론적 검증 없이 데이터베이스 쓰기나 API 호출을 직접 실행하도록 허용하면 데이터 손상, 금전적 손실, 규제 위반으로 이어질 위험이 있습니다.\n\n**프로덕션 RAG에서 모델 장애는 어떻게 처리하나요?**\n실시간 모델 디스커버리, 헤징(hedging), 자동 쿨다운 기능을 갖춘 멀티 프로바이더 AI 체인을 사용합니다. 1차 LLM API가 타임아웃되거나 잘못된 형식의 구조화 데이터를 반환하면, 동일한 엄격한 시스템 프롬프트와 그라운딩 규칙을 유지한 채 보조 모델로 페일오버됩니다.\n\n**AI 액션의 감사 추적은 어떻게 저장하는 게 좋나요?**\n모든 AI 제안은 실제로 검색된 청크(chunk)와 승인한 사용자의 ID까지 함께 불변 타임스탬프가 찍힌 관계형 데이터베이스 테이블에 기록되어야 합니다. 이렇게 해야 컴플라이언스 감사와 디버깅에 필요한 완전한 추적성(traceability)을 확보할 수 있습니다.\n\n## 정리\n\n이 글의 핵심은 \"LLM은 제안하고, 시스템은 결정한다\"는 원칙입니다. 생성과 실행을 분리하는 파이프라인, 결정론적 규칙 엔진과의 교차 검증, 빠르고 명확한 승인 UI, 그리고 불변 타임스탬프 기반의 감사 로그 — 이 네 가지가 프로덕션 RAG 시스템을 신뢰할 수 있게 만드는 핵심 장치입니다. 헬스케어나 금융뿐 아니라 일반적인 비즈니스 자동화 도구를 만드는 프론트엔드/풀스택 개발자라면, AI가 생성한 결과물을 사용자에게 바로 노출시키기 전에 \"검증 레이어\"와 \"승인 게이트\"를 어디에 둘지부터 설계에 포함시키는 게 실무적으로 중요합니다.",
+          "url": "https://dev.to/ogom_adigwe/building-production-rag-systems-with-human-in-the-loop-controls-3n3e",
+          "sourceName": "DEV Community",
+          "contentType": "article",
+          "labels": [
+            "frontend",
+            "ai"
+          ],
+          "relevance": 75,
+          "topicId": "rag-systems",
+          "isTopicPrimary": false,
+          "relatedCount": 1,
+          "slug": "building-production-rag-systems-with-human-in-the-loop-controls",
+          "fullContent": "Learn how to build reliable production RAG systems with human-in-the-loop controls, deterministic guardrails, and robust audit trails.\nKey takeaways\nDeterministic rules must sit between LLM outputs and any system write actions to prevent hallucinated data corruption.\nHuman-in-the-loop approval queues turn autonomous AI agents into reliable assistants by requiring a single click for high-stakes decisions.\nGrounding AI responses in structured local databases with strict audit trails eliminates blind guessing in enterprise workflows.\nWhen building AI systems for high-stakes environments like healthcare and insurance, the biggest challenge isn't making the model smart. It is stopping it from guessing. In production, an AI that hallucinates a patient dosage or a claims approval code can cause catastrophic failures. Over the years building platforms like MedEx and Megatron CRM, I've learned that you cannot rely on prompt engineering alone to keep an LLM safe. You need hard boundaries, strict validation, and human-in-the-loop checkpoints.\nIn this article, I want to walk through how I design production Retrieval-Augmented Generation (RAG) systems and AI workflows that combine the reasoning power of modern models with the absolute safety of deterministic software engineering.\nHow do you stop an LLM guessing in production?\nThe core architecture of a reliable RAG or AI action pipeline must separate generation from execution. An LLM should propose, but it should never dispose. Whether I am building Megatron Trade Advisor—where the model proposes trades but deterministic risk rules size every position—or MedEx, which processes complex insurance claims, the pattern remains identical.\nHospital -> MedEx API: claim (FHIR R4)\nMedEx API -> Rules engine: payer rules\nRules engine -> LLM: context & document\nLLM -> Approval queue: proposed action\nHuman -> System: one-click approval\nThe model reads structured data, queries vector databases, and generates a structured payload, such as a claim vetting recommendation or a draft proposal. However, that payload goes straight into an approval queue rather than executing against the database or external APIs.\nIn my Megatron CRM setup, an automated worker runs every 30 minutes. It scans the inbox, re-scores every deal, and drops a drafted follow-up into an approval queue. The human operator reviews the briefing, clicks once, and only then does the branded proposal or email send out.\nWhat role does structured validation play in enterprise RAG?\nUnstructured document search is only half the battle. In domains like healthcare and finance, retrieved text must be cross-referenced against strict, version-controlled business rules. In MedEx, claims are checked against the payer's own benefit rules using FHIR R4 data exchanges.\nIf an LLM retrieves a policy document, it extracts the relevant clauses, but the final determination of coverage relies on a deterministic rule engine running alongside the model. This hybrid approach ensures that even if the model misinterprets a nuance in the text, the underlying system constraints catch any logical errors before they reach an enrollee or a hospital billing desk.\nFurthermore, every AI response must be grounded strictly in the retrieved records. I use strict system prompts and multi-provider failover chains (such as those in Adigwe Mail) to ensure that if a primary model fails or drifts, fallback models adhere to the exact same grounding constraints.\nHow do you build an effective human approval workflow?\nBuilding a human-in-the-loop control mechanism requires designing user interfaces that make review fast rather than tedious. If reviewing an AI proposal takes longer than doing the task manually, users will bypass the safety guardrails.\nIn my internal CRM and exchange tools, the interface presents a clear, diff-style view of what the AI wants to do. For example, when turning a quote into a branded PDF proposal, the user sees the calculated price, VAT, and payment plans pre-filled by the model. A single button press approves the send, triggering the backend to generate the document and dispatch it.\n# Simplified example of an approval-gated AI action queue\ndef queue_ai_proposal(tenant_id, proposed_action):\n# Ensure the model never executes directly\nassert proposed_action.type in [\"send_email\", \"update_claim\", \"generate_proposal\"]\ndb.approval_queue.insert({\n\"tenant_id\": tenant_id,\n\"payload\": proposed_action.dict(),\n\"status\": \"pending_human_review\",\n\"created_at\": datetime.utcnow()\n})\nBy enforcing this boundary at the database schema level—where records in the queue require a explicit state change from pending to approved by an authenticated user—we remove the risk of autonomous runaway agents.\nWhat I learnt\nBuilding AI systems for real-world business operations taught me humility. The most sophisticated neural network is still just a probabilistic text predictor. Real businesses run on deterministic guarantees, predictable databases, and clear audit trails. By treating LLMs as high-speed proposal engines rather than autonomous decision-makers, we can ship AI features that users actually trust with their patient records, invoices, and financial portfolios.\nFAQ\nWhy shouldn't an LLM execute actions directly?\nLLMs are probabilistic models that can hallucinate or misinterpret edge cases. Allowing them to execute database writes or API calls directly without deterministic validation risks data corruption, financial loss, or regulatory breaches.\nHow do you handle model failures in production RAG?\nI use multi-provider AI chains with live model discovery, hedging, and automatic cooldowns. If a primary LLM API times out or returns malformed structured data, the system fails over to a secondary model while maintaining the same strict system prompts and grounding rules.\nWhat is the best way to store audit trails for AI actions?\nEvery AI proposal, along with the specific retrieved chunks and the user ID of the human who approved it, should be logged in a relational database table with immutable timestamps. This ensures full traceability for compliance audits and debugging.\nFirst published on ogom.adigwe.org.",
+          "category": "tech",
+          "publishedAt": "2026-12-31T03:14:46.000Z",
+          "language": "en"
+        },
+        {
+          "title": "firecrawl/firecrawl (TypeScript)",
+          "titleKo": "Firecrawl - AI 에이전트를 위한 웹 연결 인프라",
+          "summary": "Firecrawl은 AI 에이전트가 웹에 접근할 수 있도록 하는 지식 인프라 프로젝트입니다. 웹 데이터와 Alexandria 라이브러리를 통해 에이전트의 기능을 확장합니다.",
+          "keyPoints": [
+            "AI 에이전트의 웹 크롤링 및 데이터 수집 기능을 제공",
+            "TypeScript 기반 오픈소스 프로젝트"
+          ],
+          "whyItMatters": "AI 에이전트 개발자가 웹 데이터를 쉽게 통합할 수 있는 기반 기술로 활용 가능합니다.",
+          "url": "https://github.com/firecrawl/firecrawl",
+          "sourceName": "GitHub Trending",
+          "engagement": 226527,
+          "contentType": "repo",
+          "labels": [
+            "frontend",
+            "typescript"
+          ],
+          "relevance": 72,
+          "isTopicPrimary": true,
+          "slug": "firecrawlfirecrawl-typescript",
+          "category": "tech",
+          "publishedAt": "2026-12-31T03:27:38.766Z",
+          "language": "en",
+          "tags": [
+            "github",
+            "TypeScript"
+          ]
+        },
+        {
+          "title": "cursor/plugins (TypeScript)",
+          "titleKo": "Cursor 플러그인 사양 및 공식 플러그인",
+          "summary": "Cursor의 공식 플러그인 사양과 기본 플러그인 모음을 제공하는 TypeScript 저장소입니다.",
+          "keyPoints": [
+            "Cursor AI 에디터의 플러그인 개발 표준 정의",
+            "공식 플러그인 구현 사례 제공"
+          ],
+          "whyItMatters": "Cursor 사용자와 개발자가 커스텀 플러그인을 개발할 때 필요한 명세와 참고 자료를 제공합니다.",
+          "url": "https://github.com/cursor/plugins",
+          "sourceName": "GitHub Trending",
+          "engagement": 32969,
+          "contentType": "repo",
+          "labels": [
+            "frontend",
+            "typescript",
+            "ai"
+          ],
+          "relevance": 68,
+          "isTopicPrimary": true,
+          "slug": "cursorplugins-typescript",
+          "category": "tech",
+          "publishedAt": "2026-12-31T03:27:38.762Z",
+          "language": "en",
+          "tags": [
+            "github",
+            "TypeScript"
+          ]
+        }
+      ]
+    },
+    {
+      "category": "insight",
+      "items": [
+        {
+          "title": "This Week In React 310",
+          "titleKo": "이번 주 React 310호",
+          "summary": "React 및 웹 개발 주간 뉴스레터로, Concurrent Stores, cache(), Suspense, Next.js, Rspack 등 React 생태계 최신 소식과 Node.js, Safari, Firefox, SWC 등 브라우저/런타임 소식을 다룹니다.",
+          "keyPoints": [
+            "React 18+ 주요 기능(Concurrent, Suspense, cache() 등) 관련 소식 정리",
+            "웹 성능 지표(INP), 풀스택 프레임워크(Next.js, Rspack) 등 다양한 주제 카버",
+            "React Native, Node.js, 브라우저 호환성 등 주변 생태계 소식 포함"
+          ],
+          "whyItMatters": "React 개발자가 한 주의 주요 기술 동향과 프레임워크 업데이트를 빠르게 파악할 수 있습니다.",
+          "url": "https://substack.thisweekinreact.com/p/this-week-in-react-310",
+          "sourceName": "This Week In React",
+          "contentType": "article",
+          "labels": [
+            "frontend"
+          ],
+          "relevance": 65,
+          "isTopicPrimary": true,
+          "slug": "this-week-in-react-310",
+          "category": "insight",
+          "publishedAt": "2026-12-18T13:00:29.000Z",
+          "language": "en"
+        }
+      ]
+    },
+    {
+      "category": "video",
+      "items": [
+        {
+          "title": "Your App Is Less Secure Than You Think",
+          "titleKo": "당신의 앱은 생각보다 훨씬 취약합니다",
+          "summary": "React Conf에서 소개된 웹 애플리케이션 보안 취약점 사례 모음으로, 권한 체크 누락, 민감 정보 과다 노출, 클라이언트 입력 과신, 결제 로직 조작, 웹훅 서명 검증 누락 등 실제 코드와 데모를 통해 흔히 발생하는 취약점과 해결책을 다룹니다. AI가 코드를 작성하는 시대에 더욱 중요해진 기본적인 서버 측 검증 원칙을 강조합니다.",
+          "keyPoints": [
+            "Broken Access Control: 리소스 ID만 확인하고 소유자 검증을 빠뜨리면 다른 사용자의 데이터에 접근 가능하며, Supabase RLS 미설정 시 전체 테이블이 노출될 수 있다",
+            "서버가 클라이언트로 SELECT * 결과를 그대로 전달하면 비밀번호, 결제 토큰 등 민감 정보가 그대로 노출되므로 필요한 컬럼만 선택해야 한다",
+            "클라이언트가 보낸 요청 바디를 그대로 DB 업데이트에 사용하면 role, credits 같은 권한 없는 필드도 조작 가능하므로 Zod 등으로 화이트리스트 검증이 필요하다",
+            "결제 시 가격과 수량을 클라이언트 값 그대로 신뢰하면 가격 조작이나 음수 수량을 이용한 금액 조작 공격이 가능하므로 서버에서 가격을 조회하고 수량은 양수로 검증해야 한다",
+            "Stripe 웹훅은 서명 검증 없이 처리하면 위조된 요청만으로 결제 없이 플랜 업그레이드 등 시스템 상태를 조작할 수 있다"
+          ],
+          "whyItMatters": "AI 코드 생성이 보편화되면서 이런 기본적인 보안 검증이 누락된 코드가 더 쉽게 양산되므로, 프론트엔드/풀스택 개발자가 서버 측 권한·입력 검증 습관을 체화하는 것이 그 어느 때보다 중요합니다.",
+          "article": "# 당신의 앱은 생각보다 훨씬 취약합니다\n\nAI 덕분에 해킹과 공격이 그 어느 때보다 쉬워진 시대입니다. 그만큼 내 애플리케이션이 어떤 방식으로 공격받을 수 있는지 아는 것이 중요해졌는데요. 실제 코드와 시각적 데모를 바탕으로, 자주 발생하는 보안 취약점 패턴들과 그 해결 방법을 정리해봤습니다. 오늘은 그중에서도 가장 먼저 다뤄야 할 핵심 카테고리들, 즉 권한 체크 누락(Broken Access Control), 서버 데이터 과다 노출, 클라이언트 입력 과신, 결제 로직 취약점, 웹훅 검증 누락을 다룹니다.\n\n## 권한 체크가 빠진 접근 제어 (Broken Access Control)\n\n가장 흔하면서도 치명적인 문제는 \"권한 시스템이 망가진\" 상태, 즉 Broken Access Control입니다.\n\n인보이스 조회 페이지를 예로 들어볼게요. 로그인한 사용자는 자신의 인보이스 목록을 URL에 포함된 ID로 조회할 수 있습니다. 그런데 URL의 ID를 임의로 이전 번호로 바꾸기만 해도, 다른 사람의 인보이스에 그대로 접근할 수 있습니다.\n\n이 문제는 두 가지 측면에서 심각합니다.\n\n- 민감한 정보에 접근하는 URL은 추측 가능해서는 안 됩니다. 숫자로 순차 증가하는 ID를 그대로 노출하면 누구나 쉽게 다른 사람의 데이터에 접근할 수 있습니다.\n- 진짜 문제는 서버 코드에 있습니다. 아래와 같은 코드는 로그인 여부만 확인할 뿐, 실제로 해당 인보이스의 소유자가 요청자 본인인지는 전혀 검증하지 않습니다.\n\n이를 고치는 방법은 간단합니다. 조회(GET)뿐 아니라 삭제(DELETE) 요청에도 \"이 리소스의 소유자가 요청자 본인인가\"를 반드시 검사하는 코드를 추가하면 됩니다. ID만 확인하고 소유자(owner)를 확인하지 않으면 그 자체로 구멍이 생깁니다.\n\n이 문제는 전통적인 데이터베이스 쿼리뿐 아니라, Supabase처럼 Row Level Security(RLS)에 크게 의존하는 환경에서도 똑같이 발생합니다. `profiles` 테이블에 RLS가 설정되어 있지 않으면, 익명 키(anonymous key)만으로도 전체 테이블의 모든 로우를 그대로 가져올 수 있습니다. 해결책은 로그인한 사용자의 ID와 테이블의 ID가 일치하는 로우만 반환하도록 RLS 정책(policy)을 추가하는 것입니다. 정책을 추가하면 인증되지 않은 익명 요청은 아무 데이터도 받지 못하게 됩니다.\n\n## 서버에서 클라이언트로 민감 정보가 새는 경우\n\n두 번째로 흔한 실수는 **클라이언트에 불필요한 민감 정보를 그대로 흘려보내는 것**입니다. AI가 코드를 작성할 때도 자주 저지르는 실수라고 하는데요.\n\n프로필 페이지를 렌더링할 때, 클라이언트로 전송되는 실제 데이터를 들여다보면 이름과 이메일뿐 아니라 비밀번호 정보, 리셋 토큰, Stripe 고객 ID 같은 민감 정보가 통째로 포함되어 있는 경우가 많습니다.\n\n원인은 아주 흔한 패턴에서 나옵니다.\n\n```\n// DB에서 사용자를 조회한 뒤 그대로 user 객체를 프런트엔드로 전달\n```\n\n프로필 카드 컴포넌트에서는 `name`만 사용하지만, DB 조회 시 `SELECT *`로 모든 컬럼을 가져오기 때문에 비밀번호나 Stripe 고객 ID까지 함께 전달되는 것입니다.\n\n해결책은 간단합니다. **실제로 사용하는 컬럼만 명시적으로 SELECT**하면 됩니다. 이렇게 하면 보안이 강화될 뿐 아니라, 전송 데이터 크기가 줄어들어 데이터베이스 성능과 페이지 로딩 속도까지 함께 개선됩니다. 데이터베이스에서 조회하든 클라이언트로 전송하든, 항상 필요한 정보로만 범위를 제한하는 것이 원칙입니다.\n\n## 클라이언트 입력을 그대로 신뢰하는 문제\n\n서버가 클라이언트로 보내는 정보뿐 아니라, **클라이언트가 서버로 보내는 정보**도 검증이 필요합니다.\n\n사용자 프로필 수정 API를 예로 들면, 이름(name)만 수정 가능해야 하는데 요청 바디에 `role`이나 `credits` 같은 필드를 슬쩍 끼워 넣으면 그대로 반영되는 경우가 많습니다. 실제로 role을 바꾸는 요청을 보내면 권한이 없어야 할 사용자의 역할이 그대로 변경되고, credits 값을 100으로 요청하면 크레딧이 임의로 바뀌어 버립니다.\n\n원인은 클라이언트가 보낸 요청 바디(body)를 그대로 데이터베이스 업데이트 파라미터에 넘기기 때문입니다. 이 문제는 직접 작성한 코드든 AI가 작성한 코드든 가리지 않고 매우 흔하게 발생합니다.\n\n해결 방법은 **사용자가 수정 가능한 컬럼만 명시적으로 추출**하는 것입니다. 예시 코드에서는 Zod를 사용해 `name`과 `avatarUrl`만 파싱하고 나머지 필드는 무시하도록 처리합니다. 관리자와 일반 사용자가 수정 가능한 컬럼이 다르다면, Zod 스키마뿐 아니라 역할에 따른 권한 분기 로직도 함께 필요합니다.\n\n## 결제 로직에서 클라이언트를 신뢰하면 생기는 문제\n\n결제 처리에서도 똑같은 원칙이 적용됩니다. **가격이나 수량 같은 결제 관련 정보를 절대 클라이언트가 보낸 값 그대로 신뢰해서는 안 됩니다.**\n\n- 구매자가 재킷 가격을 $1로 조작해 요청을 보내면, 서버가 그 가격을 그대로 받아들여 $1 × 1개 = 100센트를 Stripe로 전송해버립니다. 원래 가격이 훨씬 비싼 재킷을 단돈 $1에 구매하게 되는 셈입니다.\n- 서버가 가격은 직접 조회하도록 개선했다 해도, 수량(quantity)을 음수로 조작하는 공격이 가능합니다. 재킷 1개($250)와 양말 -20개($12 × -20)를 함께 주문하면 총액이 $10으로 계산되어, 원래 $250짜리를 단 $10에 구매하게 됩니다.\n\n문제의 핵심은 클라이언트에서 넘어온 가격 또는 수량 정보를 그대로 연산에 사용한다는 점입니다.\n\n해결책은 두 가지입니다.\n\n1. 수량(quantity)은 반드시 **양수**여야 한다는 검증을 추가합니다.\n2. 가격 정보는 클라이언트 요청이 아니라 **항상 서버 측 맵/데이터베이스에서 조회**해 합산합니다.\n\n즉, 가격과 수량 모두 서버의 데이터를 신뢰 기준으로 삼고, 음수 수량 같은 비정상 값을 사전에 차단해야 합니다.\n\n## Stripe 웹훅 서명 검증 누락\n\n결제와 관련해 또 하나 자주 놓치는 지점이 **웹훅(webhook) 검증**입니다.\n\n정상적인 흐름에서는 Stripe가 \"체크아웃이 완료되었다\"는 웹훅을 서명(sign)된 형태로 보내고, 애플리케이션은 이를 받아 사용자의 플랜을 업그레이드합니다. 하지만 공격자가 해당 웹훅 URL을 추측(또는 알아내)하면, Stripe가 보낸 것처럼 꾸민 서명되지 않은 요청을 직접 보낼 수 있습니다. 애플리케이션이 이 요청의 서명을 검증하지 않는다면, 공격자는 결제 없이도 자신의 플랜을 Pro로 바꿔버릴 수 있습니다.\n\n코드만 봐서는 특별히 잘못된 부분이 없어 보이지만, 핵심은 **이 요청이 실제로 Stripe에서 온 것인지 검증하는 서명 체크가 아예 빠져 있다**는 점입니다.\n\n해결책은 Stripe SDK가 제공하는 이벤트 구성(construct) 기능과 환경 변수로 저장한 웹훅 시크릿을 이용해, 요청이 실제로 Stripe로부터 서명되어 왔는지 검증하는 코드를 추가하는 것입니다. 이 검증 로직 없이는 누구든 가짜 웹훅으로 결제 없이 플랜을 변경할 수 있습니다.\n\n## 정리\n\n이번에 다룬 내용은 전체 15개 카테고리, 20여 개 사례 중 결제·권한 관련 핵심 사례들입니다.\n\n- **Broken Access Control**: ID만 확인하지 말고 반드시 \"요청자 = 리소스 소유자\"인지 검증하세요. Supabase 같은 RLS 기반 DB에서도 정책을 명시적으로 설정해야 합니다.\n- **과도한 데이터 노출**: DB 조회 시 `SELECT *` 대신 실제 필요한 컬럼만 선택하세요. 보안과 성능을 동시에 개선할 수 있습니다.\n- **클라이언트 입력 과신**: 요청 바디를 그대로 업데이트에 사용하지 말고, Zod 같은 스키마 검증으로 수정 가능한 필드를 화이트리스트 방식으로 제한하세요.\n- **결제 로직**: 가격은 항상 서버에서 조회하고, 수량은 양수인지 검증하세요. 클라이언트가 보낸 금액·수량을 그대로 신뢰하면 가격 조작 공격에 그대로 노출됩니다.\n- **웹훅 검증**: Stripe 등 외부 서비스의 웹훅은 반드시 서명 검증을 거쳐야 하며, 검증 없이는 누구나 위조된 웹훅으로 시스템 상태를 조작할 수 있습니다.\n\n공통적으로 관통하는 원칙은 하나입니다. **클라이언트에서 오는 어떤 데이터도 그대로 신뢰하지 말 것.** 권한, 가격, 수량, 수정 가능한 필드 모두 서버 측에서 다시 한번 검증하는 습관이 AI가 작성한 코드든 사람이 작성한 코드든 가장 기본적인 방어선이 됩니다.",
+          "url": "https://www.youtube.com/watch?v=83OJBMyteWk",
+          "sourceName": "React Conf",
+          "contentType": "video",
+          "labels": [
+            "frontend"
+          ],
+          "relevance": 70,
+          "topicId": "web-security",
+          "isTopicPrimary": false,
+          "relatedCount": 1,
+          "slug": "your-app-is-less-secure-than-you-think",
+          "fullContent": "Knowing all the ways that your site can be attacked by malicious actors is more important than ever since AI makes hacking and attacking different sites so much easier. That's why I've compiled a list of 15 different categories and over 20 different examples, all of them including both full code and visual demonstrations of exactly what's going on to tell you about all the different ways your site can be hacked and how you can prevent every single one of them. Now, this first category that I want to talk about is called broken access control, and essentially that just means your permission system is messed up. Before we look at the code, let's just look at the example of what the problem is here. You can see I can access a site that has the invoices and they're all IDed inside the header here. You can see I'm signed in as myself and I can view all the different bills to myself. But if I come into the URL, I can just change this to, for example, the previous ID. And now you can see I have access to invoices by other people that are not me. And this is a problem in multiple different ways. First of all, when you have private information, or at least information that should be private, it should not be possible or easy for people to guess the URL to what that private information is. Because if you mess up your security like we did in this example, it's trivially easy for anyone to be able to access this private information. Also, anytime you want to restrict, for example, how many invoices your site has, using IDs that are numbered like this is not a good idea. The real problem comes in the code though. Let's just take a look at what this code looks like. You can see here that we are getting that ID of the invoice via the ID that we're passing along, but we're never actually checking if the user has permission. We're checking to make sure they're signed in, but there's no permission checks anywhere. To fix this code, it's incredibly simple. All we need to do is just add in a simple check right here for who the owner of that file is and make sure it's the actual person that's making the request. Same thing down here when we're doing a delete. Again, not only check the ID, but also check that the owner is the correct person, otherwise it'll not do the delete at all. And this goes both for if you are doing, you know, traditional database requests like this where you're checking the user and everything inside of your application, or if you're using row level security, which is something built into a lot of databases. For example, Supabase really heavily relies on this. This is another thing you have to worry about in this particular case, we just have a table called profiles, and here we're just selecting from profiles anything that we want at all. And if we take a look at what the actual code is doing here when we run this, you can see here it's just taking this anonymous key. It's selecting all of the different profiles and it's returning us all the information because we have no row level security at all. So we get everything being returned to us. To fix this problem is actually quite simple. All we need to do is just make sure we add a policy here inside of our database to enable row level security and to add that row level security in. So essentially, whoever is logged in into the database needs to make sure that their ID matches the ID inside the table they're trying to access. That way they can only get the rows they have access to. And if we look at the example here, you can see they're just getting back nothing because they're not actually logged in. It's completely anonymous. Now, this is a pretty trivial example, but they get much more complicated as we go with the end ones being some of the most complicated out there. But I want to make sure you're aware of even some of these more trivial stuff. And this one I see in tons and tons of applications and AI loves to make this mistake, and that is accidentally leaking private information down to the client. This is a very simple thing. For example, on this page, we're wanting to render out a profile page. You can see here I'm rendering out the profile page when I access it. But if I actually look at the data being sent to the client from the server, you'll notice it not only includes my name and email, but it also includes all my password information, this reset token, my stripe customer ID, all of this private information that the client should never have access to at all. And this is something that you may think, oh, there's some really bad code going on to actually do this, but in reality, the code is something that you've probably seen a million times over. You can see we're fetching from the database a user and we're sending that user to React or whatever rendering framework we have. Now, in our profile card, we're only accessing the name, but when we fetch this data from the database, it gets every single column from the database and that includes private information like the password and the actual stripe customer ID. To fix this is incredibly simple. All we need to do is we make sure that we only select the columns we actually use. And not only is this great for security purposes because now I'm only getting the information that I actually need, but it's also going to really help me when it comes to database and optimization performance because now I'm only fetching the columns I need. I'm sending down a smaller amount of data to the client. That's going to make my page more performant and overall a better user experience while also being more secure. So make sure that anytime that you're accessing data from a database or sending data down to a client, limit it to exactly the information that they need. Now, while we're on the train of trusting the client with various different things, we wanted to make sure we didn't send too much information from the server. Now we want to make sure that the information being sent up from the client is the correct information. This is a problem I see all the time in people when they're developing APIs or applications. You can see I'm a signed in user and I'm sending a request to change my name to Kyle C. That's working just fine. It updates my name, as you can see. But now I'm going to send along a request that updates the name and the role. And you'll notice it properly updates the role inside of here, even though I probably shouldn't have permission to change my own role. And we can even see this in an example here. For example, I can just change my credits and let's say that I want my credits to be 100. I can send that request and if I actually properly type this in, you'll see that it updates the credits to be 100, even though that's obviously not something I want to have happen. And the reason this is doing it is because what we're taking is the body from the client and we're just sending that along as is into this data parameter. And I see this problem all the time in tons and tons of different applications. Doesn't matter if it's handwritten or AI written, all the time this happens. And all we need to do to solve this problem is just extract out the actual columns the user has access to update. So here in this fixed version, you can see we're just using Zod to do that for us. Zod is parsing out the object and it's making sure it's only saving the name and the avatar URL. Nothing else is being passed along. This gets even more complicated when you need to do different security for different users. So for example, admin users versus normal users can modify different columns. So not only do you need a Zod object, you would also need to handle your permission system in here as well to determine which columns the user can update. Now, this is the same exact thing with payments as well. Again, you should never trust the client for various complicated payment information. For example, I can as a shopper send along a request to say that I want to buy a jacket at $1 apiece. Normally they cost much more than that, but I can send along that the price is $1 and I want one of them. And what's going to happen on the server is it's going to add up that one price, the $1 times one quantity gives me exactly 100 pennies, 10 out along to stripe, and now I've paid for a jacket that only cost me $1. I can do the same exact thing by saying, okay, now if my server is smarter and it doesn't actually let me set the price, I can instead say I want to buy one jacket and negative 20 pairs of socks. And what happens is it's going to combine those different things together, looks up the price on the server, so at least my price is dictated by the server, but it's now taking 250 plus 12 times negative 20, which gives me a total of $10. So I'm only paying $10 for something that should cost me $250. Again, this is a huge problem because now I'm getting this information by trusting what the client says. This is never something you want to do. And if we take a look at the code for this, you can see that inside the code here, we're just essentially adding information that comes directly from the client. And as you saw in our example, it doesn't matter if you get the price directly from the client or look up the price, you need to make sure that you not only handle negative quantities properly, but you also need to make sure that you always access the pricing information on your server. And if we look at the fixed version of this, it's relatively straightforward. All we're doing is we're making sure that when we look up our information, we're getting the quantity that must be a positive number. And then here, we're looking up what our information is supposed to be. So right here, we're looking up what the product price is supposed to be inside of some map that maps all of that information, and we're getting that and adding that up. So essentially, we're just making sure we trust the server's data for everything and making sure that this quantity value cannot be negative because that's a very easy way to hack a system. Now, while we're on the kind of same vein of payments, this is something that you're going to implement anytime you deal with Stripe, and that is webhooks. And a lot of times people get them wrong if they don't really think about what they're doing. So what you can do as an attacker or as a normal Stripe webhook, Stripe is sending you a webhook that essentially says, hey, this checkout was completed. It signs this webhook, gives you all your information, and your application says, great, we're going to update their plan accordingly. But as an attacker, if I know the URL you're using for your Stripe webhooks, which I can probably guess relatively easily, I can send along my own request that says, hey, here's all the information that you expect and also update my plan to pro. And if this is an unsigned request, so it's not properly validated, but in my application, if I don't check to make sure this webhook is signed, it doesn't matter. It's going to update my plan to that pro plan, as you can see it's done over here. And again, inside the code, everything may look like it's fine. You can see here there's nothing really out of place, but the big thing that's missing is there's no verification or signing check inside this code verifying that this actually came from Stripe. We need to make sure in the fixed version that we actually do check that. You can see here inside of Stripe, we have the ability to construct this and specifically we have an environment variable that allows us to check the signing to make sure that this directly came from Stripe and not from some third-party process. That's what this section of code is essentially doing inside of here for me. The same exact issue happens with JSON web tokens as well. JSON web tokens, they allow you to store information directly on the client. So you can see here, here's my token and here's what that token results in for actual information. So when I try to get my admin page, you can see it's forbidden because my role is set to user. But since a JWT is information you can access directly on the client, I can come in here and I could just manually update this to admin, send along my request, and now you can see that I'm getting that admin panel back even though I shouldn't be. And again, this is completely prevented by verifying that this JWT is correctly signed. So in our code that we have currently, there's no verification at all that's happening. It just decodes the JSON web token as is and just uses that information. But to fix that, all we need to do is just add in a simple verify step right here with that secret key. And that means that if anyone changes the JSON web token, it's going to throw an error. So you can see here, this get page does not work. And if I try to update this to say admin and I do a get request, you can see it's unauthorized because it doesn't have the correct signature because I modified this on my client, which means the signature is no longer match. Now, another really common type of attack is going to be rate limit based. So for example, once say I get a one-time password that I need to enter because I'm trying to hack into someone's account, and that one-time password maybe gets sent to their phone, so I don't have access to it. But if I have an ability to know that it's only like a five digit one-time password and I have 10,000 different IPs, I can check all of those one-time passwords all at the exact same time. So you can see that's essentially what's happening here. It's trying to verify these one at a time, but since I have 10,000 IPs, it's doing all of these requests at the same time and eventually it'll find the one that's correct and it's going to give access to that account. And the reason that this is allowed is because essentially there's no rate limiting inside of here that is limiting me based on actual requests. It's just limiting me based on my IP address, which is not enough because I have 10,000 different IP requests. What I need to do instead is not only limit based on IP request, but I also need to limit based on the actual attempt that's being done for this particular user ID. So if I'm on a user ID that's trying to sign in, maybe it's going to give me five attempts and after I get five attempts entering this one-time password, it's going to say, hey, you know what? There's a problem. This is an error, whatever, and so on. So we can see here, I can now try to do that one by one request and as soon as I get to number five or six, it's going to say, hey, you've done too many different requests. This is no longer going to work to sign you in. So rate limits are great when you have IP related rate limits, but you also have to consider what happens if my attacker has unlimited IP addresses at their disposal, which is not as hard as you would think it is. In those cases, you need to make sure that you also plan for them, like in this case, ",
+          "category": "video",
+          "publishedAt": "2026-12-23T17:06:41+00:00",
+          "language": "en",
+          "tags": [
+            "youtube"
+          ]
+        },
+        {
+          "title": "I'm back! t3os is here + fun T3 Code news + various crashouts",
+          "titleKo": "돌아왔습니다! t3os 출시 + T3 코드 소식 및 여러 주제",
+          "summary": "YouTube 콘텐츠로, t3os 프로젝트의 출시 소식과 T3 스택 관련 개발 뉴스 및 토론이 담긴 영상입니다.",
+          "keyPoints": [
+            "t3os(T3 스택 기반 프로젝트) 공식 출시 발표"
+          ],
+          "whyItMatters": "T3 스택(Next.js, Prisma, TypeScript, Tailwind 등) 커뮤니티의 최신 소식을 빠르게 파악할 수 있습니다.",
+          "url": "https://www.youtube.com/watch?v=9DGDoFI_LA8",
+          "sourceName": "Theo (t3.gg)",
+          "contentType": "video",
+          "labels": [
+            "frontend"
+          ],
+          "relevance": 65,
+          "isTopicPrimary": true,
+          "slug": "im-back-t3os-is-here-fun-t3-code-news-various-crashouts",
+          "category": "video",
+          "publishedAt": "2026-12-31T01:48:23+00:00",
+          "language": "en",
+          "tags": [
+            "youtube"
+          ]
+        }
+      ]
+    }
+  ]
+}
